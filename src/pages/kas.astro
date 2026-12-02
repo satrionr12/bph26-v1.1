@@ -246,9 +246,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
               (weeklyRows ?? []).filter((r: any) => r.student_id === s.id && r.is_paid).map((r: any) => r.week_number)
             );
             let missedCount = 0;
-            for (let w = 1; w <= maxRecordedWeek; w++) {
-              if (!paidWeeksSet.has(w)) missedCount++;
-            }
+            Array.from({ length: maxRecordedWeek }, (_, i) => i + 1).forEach((w) => { if (!paidWeeksSet.has(w)) missedCount++; });
 
             return (
               <tr>
