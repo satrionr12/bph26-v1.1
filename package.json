@@ -12,9 +12,9 @@
     "provision": "node scripts/provision-users.mjs"
   },
   "dependencies": {
-    "@astrojs/vercel": "^7.8.2",
+    "@astrojs/vercel": "^12.0.0",
     "@supabase/supabase-js": "^2.46.0",
-    "astro": "^4.16.0"
+    "astro": "^7.4.14"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.0",
