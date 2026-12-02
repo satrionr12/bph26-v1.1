@@ -1,0 +1,63 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession } from '@lib/auth';
+
+const { profile } = await getAuthenticatedSession(Astro.cookies);
+if (profile) {
+  return Astro.redirect('/dashboard');
+}
+
+const mode = Astro.url.searchParams.get('mode') === 'bph' ? 'bph' : 'student';
+const errorMsg = Astro.url.searchParams.get('error');
+const infoMsg = Astro.url.searchParams.get('info');
+---
+
+<BaseLayout title={mode === 'bph' ? 'Login BPH / Pengurus' : 'Login Mahasiswa Angkatan'}>
+  <div style="max-width:460px; margin:1.75rem auto;" class="card">
+    <div style="display:flex; gap:0.45rem; margin-bottom:1.1rem;">
+      <a href="/login?mode=student" class={`btn ${mode === 'student' ? 'btn-primary' : 'btn-secondary'}`} style="flex:1;">
+        Mahasiswa Angkatan
+      </a>
+      <a href="/login?mode=bph" class={`btn ${mode === 'bph' ? 'btn-warm' : 'btn-secondary'}`} style="flex:1;">
+        BPH / Pengurus
+      </a>
+    </div>
+
+    <span class={`badge ${mode === 'bph' ? 'badge-pink' : 'badge'}`}>
+      {mode === 'bph' ? 'Akses Panel Kerja BPH & PJMK' : 'Akses Portal Mahasiswa 2026'}
+    </span>
+    <h1 style="margin:0.5rem 0 0.3rem; font-size:1.45rem;">
+      {mode === 'bph' ? 'Login Pengurus BPH' : 'Login Mahasiswa Angkatan'}
+    </h1>
+    <p style="color:var(--muted); font-size:0.88rem; margin-bottom:1.1rem;">
+      Masuk menggunakan <strong>NIM / Username</strong> (contoh: <code>26308030032</code>) atau <strong>Email</strong> terdaftar.
+    </p>
+
+    {errorMsg && (
+      <div style="background:#fef2f2; border:1px solid #fecaca; color:#b91c1c; padding:0.7rem 0.85rem; border-radius:10px; margin-bottom:1rem; font-size:0.86rem;">
+        {errorMsg}
+      </div>
+    )}
+
+    {infoMsg && (
+      <div style="background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; padding:0.7rem 0.85rem; border-radius:10px; margin-bottom:1rem; font-size:0.86rem;">
+        {infoMsg}
+      </div>
+    )}
+
+    <form method="POST" action="/api/auth/login" class="grid">
+      <input type="hidden" name="login_mode" value={mode} />
+      <div>
+        <label for="identifier">NIM / Username / Email</label>
+        <input id="identifier" name="identifier" type="text" required placeholder="263080300xx atau email" />
+      </div>
+      <div>
+        <label for="password">Kata Sandi</label>
+        <input id="password" name="password" type="password" required />
+      </div>
+      <button type="submit" class={`btn ${mode === 'bph' ? 'btn-warm' : 'btn-primary'}`}>
+        Masuk Sekarang
+      </button>
+    </form>
+  </div>
+</BaseLayout>

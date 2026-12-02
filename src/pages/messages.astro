@@ -1,0 +1,187 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE } from '@lib/auth';
+import { createSupabaseServerClient, createSupabaseAdminClient } from '@lib/supabase';
+
+const { profile } = await getAuthenticatedSession(Astro.cookies);
+if (!profile) return Astro.redirect('/login');
+
+const supabase = createSupabaseServerClient(
+  Astro.cookies.get(ACCESS_COOKIE)?.value,
+  Astro.cookies.get(REFRESH_COOKIE)?.value
+);
+const admin = createSupabaseAdminClient();
+
+// Handle starting a direct chat via ?to=<userId>
+const toUserId = Astro.url.searchParams.get('to');
+if (toUserId && toUserId !== profile.id) {
+  const { data: targetUser } = await admin.from('profiles').select('id, full_name').eq('id', toUserId).maybeSingle();
+  if (targetUser) {
+    const roomKey = [profile.id, targetUser.id].sort().join(':');
+    let { data: room } = await admin.from('chat_rooms').select('id').eq('description', roomKey).maybeSingle();
+    if (!room) {
+      const { data: created } = await admin
+        .from('chat_rooms')
+        .insert({
+          room_type: 'direct',
+          name: `${profile.full_name} ↔ ${targetUser.full_name}`,
+          description: roomKey,
+          created_by: profile.id
+        })
+        .select('id')
+        .single();
+      room = created;
+      if (room) {
+        await admin.from('chat_room_members').upsert([
+          { room_id: room.id, user_id: profile.id },
+          { room_id: room.id, user_id: targetUser.id }
+        ]);
+      }
+    }
+    if (room) return Astro.redirect(`/messages?room=${room.id}`);
+  }
+}
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? 'send');
+
+  if (action === 'create_room') {
+    const roomName = String(form.get('room_name') ?? '').trim();
+    if (roomName) {
+      const { data: newRoom } = await admin
+        .from('chat_rooms')
+        .insert({
+          room_type: 'group',
+          name: roomName,
+          description: 'Room Diskusi Mahasiswa',
+          created_by: profile.id
+        })
+        .select('id')
+        .single();
+      if (newRoom) return Astro.redirect(`/messages?room=${newRoom.id}`);
+    }
+  } else if (action === 'send') {
+    const roomId = String(form.get('room_id') ?? '');
+    const body = String(form.get('body') ?? '').trim();
+    if (roomId && body) {
+      await supabase.from('chat_messages').insert({
+        room_id: roomId,
+        sender_id: profile.id,
+        body
+      });
+      return Astro.redirect(`/messages?room=${roomId}`);
+    }
+  }
+}
+
+const [{ data: rooms }, { data: classmates }] = await Promise.all([
+  admin.from('chat_rooms').select('*').order('created_at', { ascending: true }),
+  admin.from('profiles').select('id, full_name, username, nim').neq('id', profile.id).order('row_no', { ascending: true })
+]);
+
+// Filter rooms accessible to current user (all group rooms + direct rooms involving user)
+const myRooms = (rooms ?? []).filter((r: any) => {
+  if (r.room_type === 'group') return true;
+  return String(r.description ?? '').includes(profile.id);
+});
+
+const activeRoomId = Astro.url.searchParams.get('room') || myRooms[0]?.id || '';
+const activeRoom = myRooms.find((r: any) => r.id === activeRoomId) ?? null;
+
+const { data: messages } = activeRoom
+  ? await admin
+      .from('chat_messages')
+      .select('id, body, created_at, sender_id, profiles(full_name, username)')
+      .eq('room_id', activeRoom.id)
+      .order('created_at', { ascending: true })
+  : { data: [] };
+---
+
+<BaseLayout title="Pesan & Room Chat" profile={profile}>
+  <div class="grid" style="grid-template-columns: 310px 1fr; gap:1rem; align-items:stretch;">
+    <!-- Sidebar Daftar Room & Chat Personal -->
+    <aside class="card" style="display:flex; flex-direction:column; gap:0.85rem;">
+      <div>
+        <span class="badge badge-cyan">Biophoriast Messenger</span>
+        <h2 style="margin:0.35rem 0 0; font-size:1.15rem;">Chat &amp; Room Angkatan</h2>
+      </div>
+
+      <form method="POST" style="display:flex; gap:0.4rem;">
+        <input type="hidden" name="action" value="create_room" />
+        <input name="room_name" type="text" required placeholder="Buat room grup baru..." />
+        <button type="submit" class="btn btn-primary" style="padding:0.5rem 0.75rem;">+</button>
+      </form>
+
+      <div>
+        <label style="font-size:0.78rem; color:var(--muted);">Mulai Chat Personal:</label>
+        <select onchange="if(this.value) window.location.href='/messages?to=' + this.value">
+          <option value="">-- Pilih Mahasiswa --</option>
+          {(classmates ?? []).map((c: any) => (
+            <option value={c.id}>{c.full_name} (@{c.username})</option>
+          ))}
+        </select>
+      </div>
+
+      <div style="display:grid; gap:0.4rem; max-height:380px; overflow-y:auto;">
+        {myRooms.map((r: any) => (
+          <a
+            href={`/messages?room=${r.id}`}
+            style={`padding:0.65rem 0.75rem; border-radius:12px; border:1px solid ${r.id === activeRoom?.id ? '#10b981' : 'var(--border)'}; background:${r.id === activeRoom?.id ? 'rgba(16,185,129,0.12)' : '#fff'}; color:var(--text);`}
+          >
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:0.88rem;">{r.name}</strong>
+              <span class={`badge ${r.room_type === 'group' ? 'badge-violet' : 'badge-cyan'}`} style="font-size:0.65rem;">
+                {r.room_type === 'group' ? 'Room' : 'Direct'}
+              </span>
+            </div>
+          </a>
+        ))}
+      </div>
+    </aside>
+
+    <!-- Area Percakapan WhatsApp-like -->
+    <section class="card" style="display:flex; flex-direction:column; justify-content:space-between; min-height:520px; background:linear-gradient(180deg, #f8fafc 0%, #ecfdf5 100%);">
+      {activeRoom ? (
+        <>
+          <div style="border-bottom:1px solid var(--border); padding-bottom:0.65rem; margin-bottom:0.75rem;">
+            <h2 style="margin:0; font-size:1.1rem;">{activeRoom.name}</h2>
+            <small style="color:var(--muted);">{activeRoom.room_type === 'group' ? 'Grup Diskusi' : 'Percakapan Pribadi'}</small>
+          </div>
+
+          <div style="flex:1; display:flex; flex-direction:column; gap:0.55rem; max-height:370px; overflow-y:auto; padding:0.25rem;">
+            {(messages ?? []).length === 0 ? (
+              <p style="text-align:center; color:var(--muted); margin:auto;">Belum ada pesan di ruang ini. Mulai percakapan!</p>
+            ) : (
+              (messages ?? []).map((m: any) => {
+                const isMine = m.sender_id === profile.id;
+                return (
+                  <div style={`align-self:${isMine ? 'flex-end' : 'flex-start'}; max-width:75%; padding:0.65rem 0.9rem; border-radius:15px; background:${isMine ? 'var(--grad-hero)' : '#ffffff'}; color:${isMine ? '#fff' : 'var(--text)'}; box-shadow:var(--shadow-sm);`}>
+                    {!isMine && (
+                      <div style="font-size:0.74rem; font-weight:800; color:#047857; margin-bottom:0.15rem;">
+                        {m.profiles?.full_name ?? 'Mahasiswa'}
+                      </div>
+                    )}
+                    <div style="font-size:0.92rem;">{m.body}</div>
+                    <div style={`font-size:0.68rem; text-align:right; margin-top:0.2rem; opacity:0.8;`}>
+                      {new Date(m.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <form method="POST" style="display:flex; gap:0.55rem; margin-top:0.85rem; padding-top:0.65rem; border-top:1px solid var(--border);">
+            <input type="hidden" name="action" value="send" />
+            <input type="hidden" name="room_id" value={activeRoom.id} />
+            <input name="body" type="text" required placeholder="Ketik pesan..." autocomplete="off" />
+            <button type="submit" class="btn btn-primary">Kirim</button>
+          </form>
+        </>
+      ) : (
+        <p style="color:var(--muted); margin:auto;">Pilih room atau mahasiswa untuk mulai berkirim pesan.</p>
+      )}
+    </section>
+  </div>
+</BaseLayout>

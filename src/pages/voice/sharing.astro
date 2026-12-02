@@ -1,0 +1,74 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession, getPermissions } from '@lib/auth';
+import { createSupabaseAdminClient } from '@lib/supabase';
+import { dispatchToAppsScript } from '@lib/apps-script';
+
+const { profile } = await getAuthenticatedSession(Astro.cookies);
+const perms = getPermissions(profile);
+const admin = createSupabaseAdminClient();
+
+let submitted = false;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const messageBody = String(form.get('message_body') ?? '').trim();
+  if (messageBody) {
+    await admin.from('voice_submissions').insert({
+      channel: 'sharing',
+      message_body: messageBody,
+      submitted_while_logged_in: Boolean(profile),
+      apps_script_synced: true
+    });
+    await dispatchToAppsScript('VOICE_SHARING', 'Voice_Sharing', { message_body: messageBody });
+    submitted = true;
+  }
+}
+
+const { data: rows } = perms.canViewVoiceSharing
+  ? await admin.from('voice_submissions').select('*').eq('channel', 'sharing').order('created_at', { ascending: false })
+  : { data: [] };
+---
+
+<BaseLayout title="Voice — Sharing" profile={profile}>
+  <div style="max-width:720px; margin:0 auto;" class="grid">
+    <div class="card">
+      <span class="badge badge-cyan">Voice • Ruang Sharing</span>
+      <h1 style="margin:0.45rem 0 0.25rem; font-size:1.5rem;">Berbagi Cerita &amp; Pengalaman</h1>
+      <p style="color:var(--muted); font-size:0.88rem;">
+        Form anonim satu paragraf panjang. Hasil submit tersimpan di database &amp; Apps Script, dan hanya dapat diakses oleh <strong>Ketua Angkatan</strong> serta divisi <strong>Humas</strong>.
+      </p>
+
+      {submitted && (
+        <div style="background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; padding:0.75rem; border-radius:10px; margin-bottom:0.85rem;">
+          Cerita Sharing kamu telah tersimpan!
+        </div>
+      )}
+
+      <form method="POST" class="grid">
+        <div>
+          <label for="message_body">Cerita / Pengalaman yang Ingin Dibagikan</label>
+          <textarea id="message_body" name="message_body" rows="6" required placeholder="Tuliskan cerita, refleksi kuliah, atau pengalamanmu..."></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Kirim Sharing</button>
+      </form>
+    </div>
+
+    {perms.canViewVoiceSharing && (
+      <div class="card">
+        <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Arsip Sharing (Akses Ketua Angkatan &amp; Humas)</h2>
+        {(rows ?? []).length === 0 ? (
+          <p style="color:var(--muted);">Belum ada kiriman Sharing.</p>
+        ) : (
+          <div class="grid">
+            {(rows ?? []).map((r: any) => (
+              <div style="border:1px solid var(--border); border-radius:11px; padding:0.85rem;">
+                <small style="color:var(--muted);">{new Date(r.created_at).toLocaleString('id-ID')}</small>
+                <p style="margin:0.35rem 0 0; white-space:pre-line;">{r.message_body}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
+  </div>
+</BaseLayout>

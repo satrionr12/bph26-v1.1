@@ -1,0 +1,124 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE } from '@lib/auth';
+import { createSupabaseServerClient } from '@lib/supabase';
+
+const { profile } = await getAuthenticatedSession(Astro.cookies);
+if (!profile) return Astro.redirect('/login');
+
+const { username } = Astro.params;
+const supabase = createSupabaseServerClient(
+  Astro.cookies.get(ACCESS_COOKIE)?.value,
+  Astro.cookies.get(REFRESH_COOKIE)?.value
+);
+
+const { data: target } = await supabase
+  .from('profiles')
+  .select('*')
+  .eq('username', username ?? '')
+  .single();
+
+if (!target) return Astro.redirect('/dashboard');
+
+const isOwner = target.id === profile.id;
+
+if (Astro.request.method === 'POST' && isOwner) {
+  const form = await Astro.request.formData();
+  const bio = String(form.get('bio') ?? '').trim();
+  const pfpUrl = String(form.get('pfp_url') ?? '').trim();
+  const bannerUrl = String(form.get('banner_url') ?? '').trim();
+
+  await supabase
+    .from('profiles')
+    .update({
+      bio,
+      pfp_url: pfpUrl,
+      banner_url: bannerUrl,
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', profile.id);
+
+  return Astro.redirect(`/profile/${target.username}`);
+}
+
+const { data: userPosts } = await supabase
+  .from('social_posts')
+  .select('*')
+  .eq('author_id', target.id)
+  .order('published_at', { ascending: false });
+---
+
+<BaseLayout title={`${target.full_name} (@${target.username})`} profile={profile}>
+  <div class="card" style="padding:0; overflow:hidden; margin-bottom:1.5rem;">
+    <!-- Banner / Sampul -->
+    <div style={`height:190px; background:${target.banner_url ? `url('${target.banner_url}') center/cover` : 'var(--grad-hero)'};`}></div>
+    <div style="padding:1.35rem; position:relative;">
+      <div style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:1rem; margin-top:-52px;">
+        <div style="display:flex; align-items:flex-end; gap:1rem;">
+          {target.pfp_url ? (
+            <img src={target.pfp_url} alt={target.full_name} style="width:92px; height:92px; border-radius:22px; object-fit:cover; border:4px solid #fff; background:#fff;" />
+          ) : (
+            <div style="width:92px; height:92px; border-radius:22px; border:4px solid #fff; background:var(--grad-warm); color:#fff; display:flex; align-items:center; justify-content:center; font-size:2rem; font-weight:900;">
+              {target.full_name.charAt(0)}
+            </div>
+          )}
+          <div>
+            <h1 style="margin:0; font-size:1.45rem;">{target.full_name}</h1>
+            <p style="margin:0.15rem 0 0; color:var(--muted); font-size:0.9rem;">
+              Username: <strong>@{target.username}</strong> • NIM: <strong>{target.nim}</strong>
+            </p>
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:0.4rem;">
+          {(target.roles ?? ['Member']).map((r: string) => (
+            <span class="badge badge-violet">{r}</span>
+          ))}
+          {!isOwner && (
+            <a href={`/messages?to=${target.id}`} class="btn btn-primary">Kirim Pesan</a>
+          )}
+        </div>
+      </div>
+
+      {target.bio && <p style="margin:1rem 0 0; color:var(--text);">{target.bio}</p>}
+    </div>
+  </div>
+
+  {isOwner && (
+    <div class="card" style="margin-bottom:1.5rem;">
+      <h2 style="margin:0 0 0.75rem; font-size:1.1rem;">Atur Foto Profil (PFP), Banner Sampul &amp; Bio</h2>
+      <form method="POST" class="grid grid-2">
+        <div>
+          <label for="pfp_url">URL Foto Profil (PFP)</label>
+          <input id="pfp_url" name="pfp_url" type="url" value={target.pfp_url ?? ''} placeholder="https://..." />
+        </div>
+        <div>
+          <label for="banner_url">URL Banner / Sampul</label>
+          <input id="banner_url" name="banner_url" type="url" value={target.banner_url ?? ''} placeholder="https://..." />
+        </div>
+        <div style="grid-column:1 / -1;">
+          <label for="bio">Bio Singkat</label>
+          <input id="bio" name="bio" type="text" value={target.bio ?? ''} placeholder="Bioteknologi 2026 — Minat riset..." />
+        </div>
+        <div>
+          <button type="submit" class="btn btn-primary">Simpan Profil</button>
+        </div>
+      </form>
+    </div>
+  )}
+
+  <div class="card">
+    <h2 style="margin:0 0 0.85rem; font-size:1.15rem;">History Postingan ({(userPosts ?? []).length})</h2>
+    {(userPosts ?? []).length === 0 ? (
+      <p style="color:var(--muted);">Akun ini belum memiliki riwayat postingan.</p>
+    ) : (
+      <div class="grid">
+        {(userPosts ?? []).map((p: any) => (
+          <div style="border:1px solid var(--border); border-radius:12px; padding:0.9rem;">
+            <small style="color:var(--muted);">{new Date(p.published_at).toLocaleString('id-ID')}</small>
+            <p style="margin:0.35rem 0 0;">{p.content}</p>
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+</BaseLayout>

@@ -1,0 +1,136 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE, getPermissions } from '@lib/auth';
+import { createSupabaseServerClient } from '@lib/supabase';
+import { dispatchToAppsScript } from '@lib/apps-script';
+
+const { profile } = await getAuthenticatedSession(Astro.cookies);
+const perms = getPermissions(profile);
+const supabase = createSupabaseServerClient(
+  Astro.cookies.get(ACCESS_COOKIE)?.value,
+  Astro.cookies.get(REFRESH_COOKIE)?.value
+);
+
+let bookedOk = false;
+if (Astro.request.method === 'POST' && profile && perms.canBookBioference) {
+  const form = await Astro.request.formData();
+  const courseName = String(form.get('course_name') ?? '').trim();
+  const lecturerName = String(form.get('lecturer_name') ?? '').trim();
+  const sessionDate = String(form.get('session_date') ?? '').trim();
+  const startTime = String(form.get('start_time') ?? '').trim();
+  const endTime = String(form.get('end_time') ?? '').trim();
+  const notes = String(form.get('notes') ?? '').trim();
+
+  if (courseName && lecturerName && sessionDate) {
+    await supabase.from('bioference_bookings').insert({
+      course_name: courseName,
+      lecturer_name: lecturerName,
+      session_date: sessionDate,
+      start_time: startTime || '08:00',
+      end_time: endTime || '09:40',
+      notes,
+      booked_by: profile.id
+    });
+
+    await dispatchToAppsScript('BIOFERENCE_BOOKING', 'Bioference_Room_Booking', {
+      actor_name: profile.full_name,
+      nim: profile.nim,
+      course_name: courseName,
+      lecturer_name: lecturerName,
+      session_date: sessionDate,
+      start_time: startTime,
+      end_time: endTime
+    });
+    bookedOk = true;
+  }
+}
+
+const { data: bookings } = await supabase
+  .from('bioference_bookings')
+  .select('*, profiles(full_name, roles)')
+  .order('session_date', { ascending: true });
+---
+
+<BaseLayout title="Bioference — Video Conference Kelas Daring" profile={profile}>
+  <section class="hero-v21" style="margin-bottom:1.5rem;">
+    <span class="badge badge-amber">In Development • Scheduled Release: Awal Semester 2 (Februari 2027)</span>
+    <h1 style="margin:0.55rem 0 0.45rem; font-size:2rem;">
+      <span class="hero-highlight">Bioference</span> — Video Conference Kelas Daring Bioteknologi
+    </h1>
+    <p style="color:#cbd5e1; max-width:68ch; margin-bottom:1rem;">
+      Layanan video conference terintegrasi khusus untuk perkuliahan daring Bioteknologi UIN Siber Syekh Nurjati Cirebon.
+      Setiap <strong>PJMK</strong> yang mata kuliahnya dijadwalkan daring oleh dosen pengampu dapat memesan room resmi di sini.
+    </p>
+    <div style="background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.5); color:#fde68a; padding:0.75rem 1rem; border-radius:12px; max-width:66ch; font-size:0.9rem;">
+      <strong>Status Pengembangan:</strong> Modul streaming WebRTC Bioference saat ini masih dalam tahap pengembangan intensif dan dijadwalkan rilis penuh pada <strong>awal Semester 2 di Februari 2027</strong>. Sistem pra-pemesanan room PJMK sudah aktif di bawah ini.
+    </div>
+  </section>
+
+  <div class="grid grid-2">
+    <div class="card">
+      <h2 style="margin:0 0 0.4rem; font-size:1.15rem;">Pesan Room Bioference (Khusus PJMK / Kosma / Ketua)</h2>
+      {!profile ? (
+        <p style="color:var(--muted);">Silakan <a href="/login?mode=bph">login sebagai PJMK</a> untuk memesan room kelas daring.</p>
+      ) : !perms.canBookBioference ? (
+        <p style="color:var(--muted);">Akunmu tidak terdaftar sebagai PJMK. Hubungi PJMK mata kuliah terkait untuk reservasi room.</p>
+      ) : (
+        <>
+          {bookedOk && (
+            <div style="background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; padding:0.65rem; border-radius:9px; margin-bottom:0.75rem;">
+              Reservasi room Bioference berhasil dicatat &amp; disinkronkan ke Apps Script!
+            </div>
+          )}
+          <form method="POST" class="grid" style="gap:0.7rem;">
+            <div>
+              <label for="course_name">Mata Kuliah</label>
+              <input id="course_name" name="course_name" type="text" required placeholder="Contoh: Bioetika / Fisika Dasar" />
+            </div>
+            <div>
+              <label for="lecturer_name">Dosen Pengampu</label>
+              <input id="lecturer_name" name="lecturer_name" type="text" required />
+            </div>
+            <div class="grid grid-3">
+              <div>
+                <label for="session_date">Tanggal Kelas</label>
+                <input id="session_date" name="session_date" type="date" required />
+              </div>
+              <div>
+                <label for="start_time">Jam Mulai</label>
+                <input id="start_time" name="start_time" type="time" value="08:00" required />
+              </div>
+              <div>
+                <label for="end_time">Jam Selesai</label>
+                <input id="end_time" name="end_time" type="time" value="09:40" required />
+              </div>
+            </div>
+            <div>
+              <label for="notes">Catatan Sesi Daring</label>
+              <input id="notes" name="notes" type="text" placeholder="Contoh: Kuliah pengganti pertemuan ke-5" />
+            </div>
+            <button type="submit" class="btn btn-primary">Ajukan Reservasi Room</button>
+          </form>
+        </>
+      )}
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Jadwal Reservasi Room Bioference</h2>
+      {(bookings ?? []).length === 0 ? (
+        <p style="color:var(--muted);">Belum ada jadwal reservasi room daring.</p>
+      ) : (
+        <div class="grid">
+          {(bookings ?? []).map((b: any) => (
+            <div style="border:1px solid var(--border); border-radius:11px; padding:0.8rem;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong>{b.course_name}</strong>
+                <span class="badge badge-violet">{b.session_date} ({b.start_time}–{b.end_time})</span>
+              </div>
+              <small style="color:var(--muted);">Dosen: {b.lecturer_name} • Dipesan oleh: {b.profiles?.full_name ?? 'PJMK'}</small>
+              {b.notes && <p style="margin:0.3rem 0 0; font-size:0.85rem;">{b.notes}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  </div>
+</BaseLayout>

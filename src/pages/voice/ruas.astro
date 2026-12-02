@@ -1,0 +1,74 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession, getPermissions } from '@lib/auth';
+import { createSupabaseAdminClient } from '@lib/supabase';
+import { dispatchToAppsScript } from '@lib/apps-script';
+
+const { profile } = await getAuthenticatedSession(Astro.cookies);
+const perms = getPermissions(profile);
+const admin = createSupabaseAdminClient();
+
+let submitted = false;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const messageBody = String(form.get('message_body') ?? '').trim();
+  if (messageBody) {
+    await admin.from('voice_submissions').insert({
+      channel: 'ruas',
+      message_body: messageBody,
+      submitted_while_logged_in: Boolean(profile),
+      apps_script_synced: true
+    });
+    await dispatchToAppsScript('VOICE_RUAS', 'Voice_Ruas', { message_body: messageBody });
+    submitted = true;
+  }
+}
+
+const { data: rows } = perms.canViewVoiceRuas
+  ? await admin.from('voice_submissions').select('*').eq('channel', 'ruas').order('created_at', { ascending: false })
+  : { data: [] };
+---
+
+<BaseLayout title="Voice — Ruas" profile={profile}>
+  <div style="max-width:720px; margin:0 auto;" class="grid">
+    <div class="card">
+      <span class="badge badge-pink">Voice • Ruang Aspirasi (Ruas)</span>
+      <h1 style="margin:0.45rem 0 0.25rem; font-size:1.5rem;">Sampaikan Aspirasi di Ruas</h1>
+      <p style="color:var(--muted); font-size:0.88rem;">
+        Form anonim tanpa identitas. Hasil submit tersimpan di database &amp; Google Apps Script, dan hanya dapat diakses pada panel kerja <strong>Ketua Angkatan</strong>.
+      </p>
+
+      {submitted && (
+        <div style="background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; padding:0.75rem; border-radius:10px; margin-bottom:0.85rem;">
+          Suaramu di <strong>Ruas</strong> telah terkirim secara anonim!
+        </div>
+      )}
+
+      <form method="POST" class="grid">
+        <div>
+          <label for="message_body">Aspirasi / Masukan Angkatan</label>
+          <textarea id="message_body" name="message_body" rows="6" required placeholder="Tuliskan aspirasi, kritik konstruktif, atau usulan untuk angkatan..."></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Kirim Aspirasi Ruas</button>
+      </form>
+    </div>
+
+    {perms.canViewVoiceRuas && (
+      <div class="card">
+        <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Arsip Masuk Ruas (Akses Ketua Angkatan)</h2>
+        {(rows ?? []).length === 0 ? (
+          <p style="color:var(--muted);">Belum ada kiriman Ruas.</p>
+        ) : (
+          <div class="grid">
+            {(rows ?? []).map((r: any) => (
+              <div style="border:1px solid var(--border); border-radius:11px; padding:0.85rem;">
+                <small style="color:var(--muted);">{new Date(r.created_at).toLocaleString('id-ID')}</small>
+                <p style="margin:0.35rem 0 0; white-space:pre-line;">{r.message_body}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
+  </div>
+</BaseLayout>

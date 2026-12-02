@@ -1,0 +1,59 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE } from '@lib/auth';
+import { createSupabaseServerClient } from '@lib/supabase';
+
+const { profile } = await getAuthenticatedSession(Astro.cookies);
+if (!profile) return Astro.redirect('/login');
+
+const supabase = createSupabaseServerClient(
+  Astro.cookies.get(ACCESS_COOKIE)?.value,
+  Astro.cookies.get(REFRESH_COOKIE)?.value
+);
+
+if (Astro.request.method === 'POST') {
+  await supabase
+    .from('notifications')
+    .update({ is_read: true })
+    .or(`recipient_id.eq.${profile.id},recipient_id.is.null`);
+  return Astro.redirect('/notifications');
+}
+
+const { data: notifs } = await supabase
+  .from('notifications')
+  .select('*')
+  .or(`recipient_id.eq.${profile.id},recipient_id.is.null`)
+  .order('created_at', { ascending: false })
+  .limit(40);
+---
+
+<BaseLayout title="Pusat Notifikasi" profile={profile}>
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1.25rem;">
+    <div>
+      <span class="badge badge-pink">Real-time Activity</span>
+      <h1 style="margin:0.25rem 0 0; font-size:1.5rem;">Notifikasi Interaksi, Artikel PDF &amp; Pengurus</h1>
+    </div>
+    <form method="POST" style="margin:0;">
+      <button type="submit" class="btn btn-secondary">Tandai Semua Dibaca</button>
+    </form>
+  </div>
+
+  <div class="grid">
+    {(notifs ?? []).length === 0 ? (
+      <div class="card" style="text-align:center; color:var(--muted);">
+        Belum ada notifikasi baru. Setiap interaksi antar akun, rilis artikel PDD, lampiran PDF, dan pengumuman BPH akan tercatat di sini.
+      </div>
+    ) : (
+      (notifs ?? []).map((n: any) => (
+        <a href={n.link_url || '/dashboard'} class="card card-hover" style={`display:block; color:inherit; border-left:4px solid ${n.is_read ? '#cbd5e1' : '#ec4899'};`}>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+            <span class="badge badge-violet">{n.notif_type.toUpperCase()}</span>
+            <small style="color:var(--muted);">{new Date(n.created_at).toLocaleString('id-ID')}</small>
+          </div>
+          <h3 style="margin:0.45rem 0 0.2rem; font-size:1.02rem;">{n.title}</h3>
+          <p style="margin:0; color:var(--muted); font-size:0.9rem;">{n.body}</p>
+        </a>
+      ))
+    )}
+  </div>
+</BaseLayout>

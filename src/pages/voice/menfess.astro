@@ -1,0 +1,118 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession, getPermissions } from '@lib/auth';
+import { createSupabaseAdminClient } from '@lib/supabase';
+import { dispatchToAppsScript } from '@lib/apps-script';
+
+const { profile } = await getAuthenticatedSession(Astro.cookies);
+const perms = getPermissions(profile);
+const admin = createSupabaseAdminClient();
+
+let submitted = false;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const senderAlias = String(form.get('sender_alias') ?? '').trim();
+  const recipientAlias = String(form.get('recipient_alias') ?? '').trim();
+  const messageBody = String(form.get('message_body') ?? '').trim();
+  const songTitle = String(form.get('song_title') ?? '').trim();
+  const photoUrl = String(form.get('photo_url') ?? '').trim();
+
+  if (senderAlias && recipientAlias && messageBody) {
+    await admin.from('voice_submissions').insert({
+      channel: 'menfess',
+      sender_alias: senderAlias,
+      recipient_alias: recipientAlias,
+      message_body: messageBody,
+      song_title: songTitle || null,
+      photo_url: photoUrl || null,
+      submitted_while_logged_in: Boolean(profile),
+      apps_script_synced: true
+    });
+    await dispatchToAppsScript('VOICE_MENFESS', 'Voice_Menfess', {
+      sender_alias: senderAlias,
+      recipient_alias: recipientAlias,
+      message_body: messageBody,
+      song_title: songTitle,
+      photo_url: photoUrl
+    });
+    submitted = true;
+  }
+}
+
+const { data: rows } = perms.canViewVoiceMenfess
+  ? await admin.from('voice_submissions').select('*').eq('channel', 'menfess').order('created_at', { ascending: false })
+  : { data: [] };
+---
+
+<BaseLayout title="Voice — Menfess" profile={profile}>
+  <div style="max-width:740px; margin:0 auto;" class="grid">
+    <div class="card">
+      <span class="badge badge-violet">Voice • Menfess Bioteknologi</span>
+      <h1 style="margin:0.45rem 0 0.25rem; font-size:1.5rem;">Kirim Menfess Angkatan</h1>
+      <p style="color:var(--muted); font-size:0.88rem;">
+        Hasil submit Menfess tersimpan di database &amp; Apps Script, dan hanya dapat diakses oleh <strong>Ketua Angkatan</strong> serta divisi <strong>PDD</strong>.
+      </p>
+
+      {submitted && (
+        <div style="background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; padding:0.75rem; border-radius:10px; margin-bottom:0.85rem;">
+          Menfess berhasil dikirim!
+        </div>
+      )}
+
+      <form method="POST" class="grid" style="gap:0.75rem;">
+        <div class="grid grid-2">
+          <div>
+            <label for="sender_alias">Dari</label>
+            <input id="sender_alias" name="sender_alias" type="text" required placeholder="Inisial / Pengagum Rahasia" />
+          </div>
+          <div>
+            <label for="recipient_alias">Untuk</label>
+            <input id="recipient_alias" name="recipient_alias" type="text" required placeholder="Nama / Inisial Tujuan" />
+          </div>
+        </div>
+        <div>
+          <label for="message_body">Pesan Menfess</label>
+          <textarea id="message_body" name="message_body" rows="5" required placeholder="Tuliskan pesanmu di sini..."></textarea>
+        </div>
+        <div class="grid grid-2">
+          <div>
+            <label for="song_title">Lagu (Judul &amp; Penyanyi)</label>
+            <input id="song_title" name="song_title" type="text" placeholder="Contoh: Merindu Lagi - Yovie & Nuno" />
+          </div>
+          <div>
+            <label for="photo_url">Unggah / Tautan Foto (Opsional)</label>
+            <input id="photo_url" name="photo_url" type="url" placeholder="https://... (opsional)" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-warm">Kirim Menfess</button>
+      </form>
+    </div>
+
+    {perms.canViewVoiceMenfess && (
+      <div class="card">
+        <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Kotak Masuk Menfess (Akses Ketua Angkatan &amp; PDD)</h2>
+        {(rows ?? []).length === 0 ? (
+          <p style="color:var(--muted);">Belum ada menfess masuk.</p>
+        ) : (
+          <div class="grid">
+            {(rows ?? []).map((r: any) => (
+              <div style="border:1px solid var(--border); border-radius:12px; padding:0.9rem;">
+                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.4rem;">
+                  <span><strong>Dari:</strong> {r.sender_alias} → <strong>Untuk:</strong> {r.recipient_alias}</span>
+                  <small style="color:var(--muted);">{new Date(r.created_at).toLocaleString('id-ID')}</small>
+                </div>
+                <p style="margin:0.45rem 0; white-space:pre-line;">{r.message_body}</p>
+                {r.song_title && <span class="badge badge-cyan">🎵 {r.song_title}</span>}
+                {r.photo_url && (
+                  <div style="margin-top:0.5rem;">
+                    <img src={r.photo_url} alt="Lampiran Menfess" style="max-height:200px; border-radius:10px;" />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
+  </div>
+</BaseLayout>

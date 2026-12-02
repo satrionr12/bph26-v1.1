@@ -1,0 +1,23 @@
+{
+  "name": "biophoriast-space",
+  "type": "module",
+  "version": "21.2.0",
+  "description": "Biophoriast Space v21 - Portal Mahasiswa & Learning Center Bioteknologi Angkatan 2026 UIN Siber Syekh Nurjati Cirebon",
+  "scripts": {
+    "dev": "astro dev",
+    "start": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "provision": "node scripts/provision-users.mjs"
+  },
+  "dependencies": {
+    "@astrojs/vercel": "^7.8.0",
+    "@supabase/supabase-js": "^2.46.0",
+    "astro": "^4.16.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.0",
+    "typescript": "^5.6.0"
+  }
+}

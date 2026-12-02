@@ -1,0 +1,182 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE, getPermissions } from '@lib/auth';
+import { createSupabaseServerClient } from '@lib/supabase';
+import { dispatchToAppsScript } from '@lib/apps-script';
+
+const { profile } = await getAuthenticatedSession(Astro.cookies);
+if (!profile) return Astro.redirect('/login');
+
+const perms = getPermissions(profile);
+const supabase = createSupabaseServerClient(
+  Astro.cookies.get(ACCESS_COOKIE)?.value,
+  Astro.cookies.get(REFRESH_COOKIE)?.value
+);
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? 'create_gig');
+
+  if (action === 'create_gig') {
+    const gigType = String(form.get('gig_type') ?? 'membuka_study_group');
+    const offerCourse = String(form.get('offer_course') ?? '').trim();
+    const seekCourse = String(form.get('seek_course') ?? '').trim();
+    const schedulePref = String(form.get('schedule_pref') ?? '').trim();
+    const description = String(form.get('description') ?? '').trim();
+
+    if (offerCourse && seekCourse && description) {
+      await supabase.from('tradeoff_gigs').insert({
+        author_id: profile.id,
+        gig_type: gigType,
+        offer_course: offerCourse,
+        seek_course: seekCourse,
+        schedule_pref: schedulePref,
+        description
+      });
+      await dispatchToAppsScript('TRADEOFF_MK_GIG', 'Tradeoff_MK_Gigs', {
+        actor_name: profile.full_name,
+        nim: profile.nim,
+        gig_type: gigType,
+        offer_course: offerCourse,
+        seek_course: seekCourse
+      });
+      return Astro.redirect('/tradeoff-mk');
+    }
+  } else if (action === 'recommend' && perms.canRecommendTradeoff) {
+    const gigId = String(form.get('gig_id') ?? '');
+    const badgeText = String(form.get('coordinator_badge') ?? '').trim();
+    if (gigId && badgeText) {
+      await supabase
+        .from('tradeoff_gigs')
+        .update({ coordinator_badge: badgeText })
+        .eq('id', gigId);
+      return Astro.redirect('/tradeoff-mk');
+    }
+  }
+}
+
+const [{ data: gigs }, { data: cpmkRows }] = await Promise.all([
+  supabase
+    .from('tradeoff_gigs')
+    .select('*, profiles(full_name, username, nim)')
+    .order('created_at', { ascending: false }),
+  perms.canRecommendTradeoff
+    ? supabase
+        .from('cpmk_assessments')
+        .select('*, profiles(full_name, nim)')
+        .order('created_at', { ascending: false })
+        .limit(20)
+    : Promise.resolve({ data: [] })
+]);
+---
+
+<BaseLayout title="Trade-off MK & Study Group Gigs" profile={profile}>
+  <div style="margin-bottom:1.25rem;">
+    <span class="badge badge-amber">Kolaborasi Akademik Lintas Mahasiswa</span>
+    <h1 style="margin:0.3rem 0 0.25rem; font-size:1.6rem;">Trade-off MK &amp; Bursa Study Group</h1>
+    <p style="color:var(--muted); margin:0;">
+      Posting gigs untuk membuka atau mencari Study Group antar mata kuliah, lengkap dengan kurasi &amp; rekomendasi dari <strong>Koor Akademik</strong> berdasarkan data CPMK.
+    </p>
+  </div>
+
+  <div class="grid grid-2" style="align-items:start;">
+    <div class="card">
+      <h2 style="margin:0 0 0.65rem; font-size:1.15rem;">Pasang Gigs Study Group / Trade-off MK</h2>
+      <form method="POST" class="grid" style="gap:0.75rem;">
+        <input type="hidden" name="action" value="create_gig" />
+        <div>
+          <label for="gig_type">Jenis Postingan</label>
+          <select id="gig_type" name="gig_type">
+            <option value="membuka_study_group">Membuka Study Group (Siap Mengajar/Diskusi)</option>
+            <option value="mencari_study_group">Mencari Study Group (Butuh Pendampingan)</option>
+            <option value="trade_off_mk">Trade-off MK (Tukar Tutor Antar Mata Kuliah)</option>
+          </select>
+        </div>
+        <div class="grid grid-2">
+          <div>
+            <label for="offer_course">MK yang Dikuasai / Ditawarkan</label>
+            <input id="offer_course" name="offer_course" type="text" required placeholder="Contoh: Fisika Dasar" />
+          </div>
+          <div>
+            <label for="seek_course">MK yang Dicari / Dibutuhkan</label>
+            <input id="seek_course" name="seek_course" type="text" required placeholder="Contoh: Bahasa Inggris / Kitab Kuning" />
+          </div>
+        </div>
+        <div>
+          <label for="schedule_pref">Preferensi Waktu &amp; Lokasi</label>
+          <input id="schedule_pref" name="schedule_pref" type="text" placeholder="Contoh: Rabu sore di Perpus / Warkop Kampus" />
+        </div>
+        <div>
+          <label for="description">Detail Gigs</label>
+          <textarea id="description" name="description" rows="3" required placeholder="Jelaskan topik yang dibahas dan kuota anggota study group..."></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Publikasikan Gigs</button>
+      </form>
+    </div>
+
+    <div class="grid" style="gap:1rem;">
+      {(gigs ?? []).length === 0 ? (
+        <div class="card" style="color:var(--muted);">Belum ada postingan gigs Trade-off MK.</div>
+      ) : (
+        (gigs ?? []).map((g: any) => (
+          <article class="card card-hover">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem;">
+              <span class="badge badge-violet">{g.gig_type.replaceAll('_', ' ').toUpperCase()}</span>
+              {g.coordinator_badge && (
+                <span class="badge badge-amber">★ Rekomendasi Koor Akademik: {g.coordinator_badge}</span>
+              )}
+            </div>
+            <h3 style="margin:0.5rem 0 0.25rem; font-size:1.05rem;">
+              Tawar: {g.offer_course} ↔ Cari: {g.seek_course}
+            </h3>
+            <p style="margin:0 0 0.5rem; font-size:0.9rem;">{g.description}</p>
+            <small style="color:var(--muted);">
+              Oleh <a href={`/profile/${g.profiles?.username}`}><strong>{g.profiles?.full_name}</strong></a> • Jadwal: {g.schedule_pref || 'Fleksibel'}
+            </small>
+
+            {perms.canRecommendTradeoff && (
+              <form method="POST" style="display:flex; gap:0.45rem; margin-top:0.65rem; padding-top:0.6rem; border-top:1px solid var(--border);">
+                <input type="hidden" name="action" value="recommend" />
+                <input type="hidden" name="gig_id" value={g.id} />
+                <input name="coordinator_badge" type="text" required placeholder="Beri catatan rekomendasi Koor Akademik..." />
+                <button type="submit" class="btn btn-secondary">Rekomendasikan</button>
+              </form>
+            )}
+          </article>
+        ))
+      )}
+    </div>
+  </div>
+
+  {perms.canRecommendTradeoff && (
+    <div class="card" style="margin-top:1.5rem;">
+      <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Panel Koor Akademik — Rekap Hasil Input CPMK Mahasiswa</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Mahasiswa</th>
+            <th>NIM</th>
+            <th>Mata Kuliah</th>
+            <th>Capaian</th>
+            <th>Catatan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(cpmkRows ?? []).length === 0 ? (
+            <tr><td colspan="5" style="color:var(--muted);">Belum ada data CPMK masuk.</td></tr>
+          ) : (
+            (cpmkRows ?? []).map((r: any) => (
+              <tr>
+                <td>{r.profiles?.full_name}</td>
+                <td>{r.profiles?.nim}</td>
+                <td>{r.course_name}</td>
+                <td><span class="badge">{r.rating}</span></td>
+                <td>{r.notes}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  )}
+</BaseLayout>

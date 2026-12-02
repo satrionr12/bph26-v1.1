@@ -1,0 +1,172 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE, getPermissions } from '@lib/auth';
+import { createSupabaseServerClient } from '@lib/supabase';
+import { dispatchToAppsScript } from '@lib/apps-script';
+
+const { profile } = await getAuthenticatedSession(Astro.cookies);
+if (!profile) return Astro.redirect('/login');
+
+const perms = getPermissions(profile);
+const supabase = createSupabaseServerClient(
+  Astro.cookies.get(ACCESS_COOKIE)?.value,
+  Astro.cookies.get(REFRESH_COOKIE)?.value
+);
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? 'create');
+
+  if (action === 'create') {
+    const letterType = String(form.get('letter_type') ?? 'permintaan_surat');
+    const referenceNumber = String(form.get('reference_number') ?? '').trim() || `REQ-${Date.now().toString().slice(-6)}`;
+    const subject = String(form.get('subject') ?? '').trim();
+    const recipient = String(form.get('recipient') ?? '').trim();
+    const bodyNotes = String(form.get('body_notes') ?? '').trim();
+    const documentUrl = String(form.get('document_url') ?? '').trim();
+
+    if (subject && recipient) {
+      await supabase.from('letters').insert({
+        reference_number: referenceNumber,
+        letter_type: letterType,
+        subject,
+        recipient,
+        body_notes: bodyNotes,
+        status: perms.canManageLetters ? 'selesai' : 'pending',
+        document_url: documentUrl || null,
+        requested_by: profile.id,
+        handled_by: perms.canManageLetters ? profile.id : null
+      });
+
+      await dispatchToAppsScript('SEKRETARIS_SURAT_NOTULENSI', 'Administrasi_Surat_Notulensi', {
+        actor_name: profile.full_name,
+        nim: profile.nim,
+        letter_type: letterType,
+        reference_number: referenceNumber,
+        subject,
+        recipient
+      });
+
+      return Astro.redirect('/letters');
+    }
+  } else if (action === 'update_status' && perms.canManageLetters) {
+    const letterId = String(form.get('letter_id') ?? '');
+    const status = String(form.get('status') ?? 'selesai');
+    if (letterId) {
+      await supabase
+        .from('letters')
+        .update({ status, handled_by: profile.id })
+        .eq('id', letterId);
+      return Astro.redirect('/letters');
+    }
+  }
+}
+
+const { data: letters } = await supabase
+  .from('letters')
+  .select('*, requester:profiles!letters_requested_by_fkey(full_name)')
+  .order('created_at', { ascending: false });
+---
+
+<BaseLayout title="Surat Menyurat & Notulensi Rapat" profile={profile}>
+  <div style="margin-bottom:1.25rem;">
+    <span class="badge badge-violet">Sekretaris, Kosma &amp; Ketua Angkatan</span>
+    <h1 style="margin:0.25rem 0 0; font-size:1.55rem;">Administrasi Surat Menyurat &amp; Notulensi Pertemuan</h1>
+  </div>
+
+  <div class="card" style="margin-bottom:1.5rem;">
+    <h2 style="margin:0 0 0.65rem; font-size:1.15rem;">
+      {perms.canManageLetters ? 'Input Surat / Tulis Notulensi Rapat' : 'Ajukan Permintaan Surat ke Sekretaris'}
+    </h2>
+    <form method="POST" class="grid grid-2" style="gap:0.75rem;">
+      <input type="hidden" name="action" value="create" />
+      <div>
+        <label for="letter_type">Jenis Dokumen</label>
+        <select id="letter_type" name="letter_type">
+          <option value="permintaan_surat">Permintaan Surat</option>
+          {perms.canManageLetters && (
+            <>
+              <option value="notulensi">Notulensi Rapat / Pertemuan</option>
+              <option value="surat_keluar">Surat Keluar Resmi</option>
+              <option value="surat_masuk">Arsip Surat Masuk</option>
+            </>
+          )}
+        </select>
+      </div>
+      <div>
+        <label for="reference_number">Nomor Surat / Kode Rapat (Opsional jika Permintaan)</label>
+        <input id="reference_number" name="reference_number" type="text" placeholder="001/BPH-BIO26/XII/2026" />
+      </div>
+      <div>
+        <label for="subject">Perihal Surat / Agenda Rapat</label>
+        <input id="subject" name="subject" type="text" required />
+      </div>
+      <div>
+        <label for="recipient">Tujuan / Peserta Rapat</label>
+        <input id="recipient" name="recipient" type="text" required />
+      </div>
+      <div style="grid-column:1 / -1;">
+        <label for="body_notes">Isi Ringkas / Hasil Notulensi Pertemuan</label>
+        <textarea id="body_notes" name="body_notes" rows="4" placeholder="Tuliskan poin pembahasan, keputusan rapat, atau detail surat..."></textarea>
+      </div>
+      <div>
+        <label for="document_url">Tautan Dokumen PDF / Docs (Opsional)</label>
+        <input id="document_url" name="document_url" type="url" placeholder="https://..." />
+      </div>
+      <div style="display:flex; align-items:flex-end;">
+        <button type="submit" class="btn btn-primary">Simpan &amp; Sinkronkan ke Apps Script</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Arsip Surat &amp; Notulensi</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Kode / Nomor</th>
+          <th>Jenis</th>
+          <th>Perihal / Agenda</th>
+          <th>Tujuan / Peserta</th>
+          <th>Pemohon</th>
+          <th>Status</th>
+          {perms.canManageLetters && <th>Tindakan Sekretaris</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {(letters ?? []).length === 0 ? (
+          <tr><td colspan="7" style="color:var(--muted);">Belum ada arsip surat maupun notulensi.</td></tr>
+        ) : (
+          (letters ?? []).map((l: any) => (
+            <tr>
+              <td>{l.reference_number}</td>
+              <td><span class="badge badge-cyan">{l.letter_type}</span></td>
+              <td>
+                <strong>{l.subject}</strong>
+                {l.body_notes && <div style="font-size:0.82rem; color:var(--muted); margin-top:0.2rem;">{l.body_notes}</div>}
+              </td>
+              <td>{l.recipient}</td>
+              <td>{l.requester?.full_name ?? '-'}</td>
+              <td><span class="badge">{l.status}</span></td>
+              {perms.canManageLetters && (
+                <td>
+                  <form method="POST" style="display:flex; gap:0.35rem; margin:0;">
+                    <input type="hidden" name="action" value="update_status" />
+                    <input type="hidden" name="letter_id" value={l.id} />
+                    <select name="status" style="width:auto; padding:0.3rem;">
+                      <option value="pending" selected={l.status === 'pending'}>pending</option>
+                      <option value="diproses" selected={l.status === 'diproses'}>diproses</option>
+                      <option value="selesai" selected={l.status === 'selesai'}>selesai</option>
+                      <option value="arsip" selected={l.status === 'arsip'}>arsip</option>
+                    </select>
+                    <button type="submit" class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.78rem;">Update</button>
+                  </form>
+                </td>
+              )}
+            </tr>
+          ))
+        )}
+      </tbody>
+    </table>
+  </div>
+</BaseLayout>

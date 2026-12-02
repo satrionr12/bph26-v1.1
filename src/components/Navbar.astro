@@ -1,0 +1,167 @@
+---
+import type { SessionProfile } from '@lib/auth';
+import { getPermissions } from '@lib/auth';
+
+interface Props {
+  profile: SessionProfile | null;
+  unreadNotifs?: number;
+}
+
+const { profile, unreadNotifs = 0 } = Astro.props;
+const perms = getPermissions(profile);
+---
+
+<header class="site-header">
+  <div class="nav-wrap">
+    <a href="/" class="brand-logo">
+      <img src="/favicon.svg" alt="Biophoriast" width="28" height="28" />
+      <span>Biophoriast Space</span>
+      <span class="brand-pill">v21</span>
+    </a>
+
+    <nav class="nav-links" aria-label="Navigasi Utama">
+      <a href="/" class="nav-link">Homepage</a>
+
+      {profile && (
+        <a href="/dashboard" class="nav-link">Dashboard</a>
+      )}
+
+      <!-- Dropdown Voice -->
+      <div class="nav-item">
+        <button type="button" class="nav-btn">Voice ▾</button>
+        <div class="dropdown-panel">
+          <a href="/voice/ruas" class="dropdown-link voice-guard-link" data-target="/voice/ruas">
+            <strong>Ruas</strong>
+            <small>Aspirasi &amp; suara terbuka angkatan</small>
+          </a>
+          <a href="/voice/menfess" class="dropdown-link voice-guard-link" data-target="/voice/menfess">
+            <strong>Menfess</strong>
+            <small>Pesan anonim, lagu, &amp; foto opsional</small>
+          </a>
+          <a href="/voice/sharing" class="dropdown-link voice-guard-link" data-target="/voice/sharing">
+            <strong>Sharing</strong>
+            <small>Cerita &amp; curhat mahasiswa</small>
+          </a>
+        </div>
+      </div>
+
+      <!-- Dropdown Akademik -->
+      <div class="nav-item">
+        <button type="button" class="nav-btn">Akademik ▾</button>
+        <div class="dropdown-panel">
+          <a href="/akademik?tab=bank-materi" class="dropdown-link">
+            <strong>Bank Materi</strong>
+            <small>Folder Semester &amp; 14 Pertemuan MK</small>
+          </a>
+          <a href="/akademik?tab=bank-soal" class="dropdown-link">
+            <strong>Bank Soal</strong>
+            <small>Latihan &amp; arsip evaluasi per pertemuan</small>
+          </a>
+          <a href="/akademik?tab=tugas" class="dropdown-link">
+            <strong>Tugas</strong>
+            <small>Info tugas &amp; perubahan jadwal PJMK</small>
+          </a>
+          <a href="/akademik?tab=study-group" class="dropdown-link">
+            <strong>Study Group &amp; CPMK</strong>
+            <small>Capaian MK &amp; kelompok belajar</small>
+          </a>
+        </div>
+      </div>
+
+      <!-- Bioference -->
+      <a href="/bioference" class="nav-link" style="color:#6d28d9;">
+        Bioference <span class="badge badge-violet" style="font-size:0.65rem;">Feb 2027</span>
+      </a>
+
+      {profile && (
+        <>
+          <a href="/tradeoff-mk" class="nav-link" style="color:#047857;">Trade-off MK</a>
+          <a href="/messages" class="nav-link">Pesan</a>
+          <a href="/notifications" class="nav-link">
+            Notifikasi {unreadNotifs > 0 && <span class="badge badge-pink">{unreadNotifs}</span>}
+          </a>
+          <a href="/kas" class="nav-link">Kas</a>
+          <a href="/letters" class="nav-link">Surat</a>
+          {(perms.isKetua || perms.isBendahara || perms.isSekretaris || perms.isPdd || perms.isHumas || perms.isKosma || perms.isKoorAkademik || perms.isPjmk) && (
+            <a href="/admin" class="nav-link" style="background:rgba(139,92,246,0.12); color:#5b21b6;">
+              Panel BPH
+            </a>
+          )}
+        </>
+      )}
+    </nav>
+
+    <div style="display:flex; align-items:center; gap:0.55rem;">
+      {profile ? (
+        <>
+          <a href={`/profile/${profile.username}`} class="badge badge-cyan" title="Lihat Profil">
+            @{profile.username} • {profile.roles[0]}
+          </a>
+          <form method="POST" action="/api/auth/logout" style="margin:0;">
+            <button type="submit" class="btn btn-secondary" style="padding:0.42rem 0.78rem;">Keluar</button>
+          </form>
+        </>
+      ) : (
+        <div class="nav-item">
+          <button type="button" class="btn btn-primary">Login ▾</button>
+          <div class="dropdown-panel" style="right:0; left:auto;">
+            <a href="/login?mode=student" class="dropdown-link">
+              <strong>Login Mahasiswa Angkatan</strong>
+              <small>Akses seluruh 38 mahasiswa Bioteknologi 2026</small>
+            </a>
+            <a href="/login?mode=bph" class="dropdown-link">
+              <strong>Login BPH / Pengurus</strong>
+              <small>Ketua, Kosma, Sekretaris, Bendahara, PDD, Humas, PJMK</small>
+            </a>
+          </div>
+        </div>
+      )}
+    </div>
+  </div>
+</header>
+
+<!-- Modal Warning Integritas Voice saat User sedang Login -->
+<div id="voice-integrity-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <span class="badge badge-amber">Peringatan Integritas Pengurus &amp; Anggota</span>
+    <h3 style="margin:0.65rem 0 0.4rem; font-size:1.2rem;">Konfirmasi Mode Anonim Voice</h3>
+    <p style="color:var(--muted); font-size:0.92rem; margin-bottom:1.25rem;">
+      “Atas nama integritas pengurus, kamu diperkenankan anonim untuk pakai fitur Voice”
+    </p>
+    <div style="display:flex; flex-wrap:wrap; gap:0.55rem; justify-content:flex-end;">
+      <form id="voice-logout-form" method="POST" action="/api/auth/logout" style="margin:0;">
+        <input type="hidden" id="voice-redirect-after-logout" name="redirect_to" value="/voice/ruas" />
+        <button type="submit" class="btn btn-warm">Keluar Dulu</button>
+      </form>
+      <a id="voice-stay-login-link" href="/voice/ruas" class="btn btn-primary">Tetap Login</a>
+      <button type="button" id="voice-close-modal" class="btn btn-secondary">Tutup Notifikasi</button>
+    </div>
+  </div>
+</div>
+
+<script is:inline define:vars={{ isLoggedIn: Boolean(profile) }}>
+  (function () {
+    const modal = document.getElementById('voice-integrity-modal');
+    const stayLink = document.getElementById('voice-stay-login-link');
+    const logoutInput = document.getElementById('voice-redirect-after-logout');
+    const closeBtn = document.getElementById('voice-close-modal');
+
+    document.querySelectorAll('.voice-guard-link').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        if (!isLoggedIn) return;
+        e.preventDefault();
+        const target = el.getAttribute('data-target') || '/voice/ruas';
+        if (stayLink) stayLink.setAttribute('href', target);
+        if (logoutInput) logoutInput.value = target;
+        if (modal) modal.classList.add('open');
+      });
+    });
+
+    if (closeBtn && modal) {
+      closeBtn.addEventListener('click', () => modal.classList.remove('open'));
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.remove('open');
+      });
+    }
+  })();
+</script>

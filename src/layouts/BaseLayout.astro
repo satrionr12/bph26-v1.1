@@ -1,0 +1,63 @@
+---
+import '@styles/global.css';
+import Navbar from '@components/Navbar.astro';
+import type { SessionProfile } from '@lib/auth';
+
+interface Props {
+  title: string;
+  profile?: SessionProfile | null;
+  unreadNotifs?: number;
+}
+
+const { title, profile = null, unreadNotifs = 0 } = Astro.props;
+const showFirstLoginModal = Boolean(profile && profile.must_change_credentials);
+---
+
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title} | Biophoriast Space v21</title>
+  </head>
+  <body>
+    <Navbar profile={profile} unreadNotifs={unreadNotifs} />
+
+    {showFirstLoginModal && profile && (
+      <div id="credential-upgrade-modal" class="modal-backdrop open" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width:520px;">
+          <span class="badge badge-pink">Keamanan Akun Awal (Provisioning)</span>
+          <h2 style="margin:0.6rem 0 0.35rem; font-size:1.3rem;">Segera Ganti Email &amp; Kata Sandi</h2>
+          <p style="color:var(--muted); font-size:0.88rem; margin-bottom:1rem;">
+            Halo <strong>{profile.full_name}</strong> ({profile.nim}), akunmu dibuat melalui provisioning angkatan dengan email dummy (<code>{profile.email}</code>) dan sandi awal yang sama. Perbarui ke email aktifmu (tautan verifikasi email akan dikirim oleh Supabase) dan buat sandi pribadi baru.
+          </p>
+          <form method="POST" action="/api/profile/credentials" class="grid" style="gap:0.75rem;">
+            <div>
+              <label for="new_email">Email Pribadi / Kampus Aktif (Untuk Verifikasi)</label>
+              <input id="new_email" name="new_email" type="email" required placeholder="nama@student.uinssc.ac.id" />
+            </div>
+            <div>
+              <label for="new_password">Kata Sandi Baru (Minimal 8 Karakter)</label>
+              <input id="new_password" name="new_password" type="password" minlength="8" required />
+            </div>
+            <div style="display:flex; gap:0.55rem; justify-content:flex-end; margin-top:0.35rem;">
+              <button type="button" class="btn btn-secondary" onclick="document.getElementById('credential-upgrade-modal').classList.remove('open')">
+                Ingatkan Nanti
+              </button>
+              <button type="submit" class="btn btn-primary">Simpan &amp; Kirim Verifikasi Email</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    )}
+
+    <main class="container animate-in">
+      <slot />
+    </main>
+
+    <footer style="text-align:center; padding:2rem 1rem; color:var(--muted); font-size:0.84rem;">
+      Biophoriast Space <strong>v21</strong> • Bioteknologi Angkatan 2026 • UIN Siber Syekh Nurjati Cirebon
+    </footer>
+  </body>
+</html>

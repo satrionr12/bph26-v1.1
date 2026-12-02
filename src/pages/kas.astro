@@ -1,0 +1,325 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE, getPermissions } from '@lib/auth';
+import { createSupabaseServerClient } from '@lib/supabase';
+import { dispatchToAppsScript } from '@lib/apps-script';
+
+const { profile } = await getAuthenticatedSession(Astro.cookies);
+if (!profile) return Astro.redirect('/login');
+
+const perms = getPermissions(profile);
+const supabase = createSupabaseServerClient(
+  Astro.cookies.get(ACCESS_COOKIE)?.value,
+  Astro.cookies.get(REFRESH_COOKIE)?.value
+);
+
+const activeWeek = Number(Astro.url.searchParams.get('week') || '1');
+
+if (Astro.request.method === 'POST' && perms.canWriteKas) {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+
+  if (action === 'kas_masuk') {
+    const studentId = String(form.get('student_id') ?? '');
+    const amount = Number(form.get('amount') ?? 5000);
+    const weekNumber = Number(form.get('week_number') ?? 1);
+    const today = new Date().toISOString().slice(0, 10);
+
+    if (studentId && amount > 0) {
+      await supabase.from('kas_weekly_records').upsert(
+        {
+          student_id: studentId,
+          week_number: weekNumber,
+          amount,
+          is_paid: true,
+          paid_at: new Date().toISOString(),
+          recorded_by: profile.id
+        },
+        { onConflict: 'student_id,week_number' }
+      );
+
+      await supabase.from('kas_transactions').insert({
+        tx_type: 'income',
+        student_id: studentId,
+        week_number: weekNumber,
+        amount,
+        category: `Kas Minggu ke-${weekNumber}`,
+        description: `Pembayaran kas rutin minggu ke-${weekNumber}`,
+        tx_date: today,
+        recorded_by: profile.id
+      });
+
+      await dispatchToAppsScript('KAS_MASUK', 'Kas_Masuk', {
+        actor_name: profile.full_name,
+        student_id: studentId,
+        week_number: weekNumber,
+        amount,
+        tx_date: today
+      });
+
+      return Astro.redirect(`/kas?week=${weekNumber}`);
+    }
+  } else if (action === 'toggle_status') {
+    const studentId = String(form.get('student_id') ?? '');
+    const weekNumber = Number(form.get('week_number') ?? activeWeek);
+    const nextPaid = form.get('next_paid') === 'true';
+
+    if (studentId) {
+      await supabase.from('kas_weekly_records').upsert(
+        {
+          student_id: studentId,
+          week_number: weekNumber,
+          amount: 5000,
+          is_paid: nextPaid,
+          paid_at: new Date().toISOString(),
+          recorded_by: profile.id
+        },
+        { onConflict: 'student_id,week_number' }
+      );
+      return Astro.redirect(`/kas?week=${weekNumber}`);
+    }
+  } else if (action === 'kas_keluar') {
+    const category = String(form.get('category') ?? '').trim();
+    const amount = Number(form.get('amount') ?? 0);
+    const txDate = String(form.get('tx_date') ?? '').trim() || new Date().toISOString().slice(0, 10);
+    const description = String(form.get('description') ?? '').trim();
+
+    if (category && amount > 0) {
+      await supabase.from('kas_transactions').insert({
+        tx_type: 'expense',
+        amount,
+        category,
+        description: description || category,
+        tx_date: txDate,
+        recorded_by: profile.id
+      });
+
+      await dispatchToAppsScript('KAS_KELUAR', 'Kas_Keluar', {
+        actor_name: profile.full_name,
+        category,
+        amount,
+        tx_date: txDate,
+        description
+      });
+
+      return Astro.redirect(`/kas?week=${activeWeek}`);
+    }
+  }
+}
+
+const [{ data: students }, { data: weeklyRows }, { data: txRows }] = await Promise.all([
+  supabase.from('profiles').select('id, row_no, full_name, nim').order('row_no', { ascending: true }),
+  supabase.from('kas_weekly_records').select('*'),
+  supabase.from('kas_transactions').select('*, profiles!kas_transactions_student_id_fkey(full_name)').order('tx_date', { ascending: false })
+]);
+
+const totalIncome = (txRows ?? []).filter((t: any) => t.tx_type === 'income').reduce((s: number, t: any) => s + Number(t.amount), 0);
+const totalExpense = (txRows ?? []).filter((t: any) => t.tx_type === 'expense').reduce((s: number, t: any) => s + Number(t.amount), 0);
+const balance = totalIncome - totalExpense;
+
+const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) => Number(w.week_number || 1)));
+---
+
+<BaseLayout title="Kas Kelas & Transparansi Keuangan" profile={profile}>
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1.25rem;">
+    <div>
+      <span class="badge">Bendahara &amp; Transparansi Angkatan</span>
+      <h1 style="margin:0.25rem 0 0; font-size:1.55rem;">Manajemen Kas Kelas (38 Mahasiswa)</h1>
+    </div>
+    <a href="/api/export/kas" class="btn btn-primary">⬇ Download Sheets Data Kas (.CSV)</a>
+  </div>
+
+  {perms.isKosma && !perms.canWriteKas && (
+    <div class="card" style="background:#eff6ff; border-color:#bfdbfe; margin-bottom:1rem;">
+      <strong>Mode Lihat (Read-Only Kosma):</strong> Sesuai hak akses, akun Kosma dapat memantau seluruh rincian kas masuk, kas keluar, dan tunggakan mingguan tanpa akses ubah data.
+    </div>
+  )}
+
+  <div class="grid grid-3" style="margin-bottom:1.25rem;">
+    <div class="card">
+      <small style="color:var(--muted);">Total Kas Masuk</small>
+      <div style="font-size:1.45rem; font-weight:900; color:#059669;">Rp {totalIncome.toLocaleString('id-ID')}</div>
+    </div>
+    <div class="card">
+      <small style="color:var(--muted);">Total Kas Keluar</small>
+      <div style="font-size:1.45rem; font-weight:900; color:#dc2626;">Rp {totalExpense.toLocaleString('id-ID')}</div>
+    </div>
+    <div class="card">
+      <small style="color:var(--muted);">Saldo Kas Bersih</small>
+      <div style="font-size:1.45rem; font-weight:900; color:#0284c7;">Rp {balance.toLocaleString('id-ID')}</div>
+    </div>
+  </div>
+
+  {perms.canWriteKas && (
+    <div class="grid grid-2" style="margin-bottom:1.5rem;">
+      <!-- Form Kas Masuk -->
+      <div class="card">
+        <h2 style="margin:0 0 0.65rem; font-size:1.15rem;">Input Pembayaran Kas Masuk</h2>
+        <form method="POST" class="grid" style="gap:0.7rem;">
+          <input type="hidden" name="action" value="kas_masuk" />
+          <div>
+            <label for="student_id">Nama Mahasiswa</label>
+            <select id="student_id" name="student_id" required>
+              {(students ?? []).map((s: any) => (
+                <option value={s.id}>{String(s.row_no).padStart(2, '0')}. {s.full_name} ({s.nim})</option>
+              ))}
+            </select>
+          </div>
+          <div class="grid grid-2">
+            <div>
+              <label for="amount">Nominal (Rp)</label>
+              <input id="amount" name="amount" type="number" value="5000" min="500" required />
+            </div>
+            <div>
+              <label for="week_number">Kas Minggu Ke-</label>
+              <input id="week_number" name="week_number" type="number" value={activeWeek} min="1" max="32" required />
+            </div>
+          </div>
+          <small style="color:var(--muted);">Tanggal penginputan tercatat otomatis oleh sistem saat disimpan.</small>
+          <button type="submit" class="btn btn-primary">Simpan Kas Masuk</button>
+        </form>
+      </div>
+
+      <!-- Form Kas Keluar -->
+      <div class="card">
+        <h2 style="margin:0 0 0.65rem; font-size:1.15rem;">Input Pengeluaran (Kas Keluar)</h2>
+        <form method="POST" class="grid" style="gap:0.7rem;">
+          <input type="hidden" name="action" value="kas_keluar" />
+          <div>
+            <label for="category">Jenis Pembelian / Keperluan</label>
+            <input id="category" name="category" type="text" required placeholder="Contoh: Fotokopi modul, Spidol kelas, Konsumsi rapat" />
+          </div>
+          <div class="grid grid-2">
+            <div>
+              <label for="exp_amount">Nominal Keluar (Rp)</label>
+              <input id="exp_amount" name="amount" type="number" min="500" required />
+            </div>
+            <div>
+              <label for="tx_date">Tanggal Pengeluaran</label>
+              <input id="tx_date" name="tx_date" type="date" value={new Date().toISOString().slice(0, 10)} required />
+            </div>
+          </div>
+          <div>
+            <label for="description">Keterangan Tambahan</label>
+            <input id="description" name="description" type="text" placeholder="Rincian nota / penerima..." />
+          </div>
+          <button type="submit" class="btn btn-warm">Simpan Kas Keluar</button>
+        </form>
+      </div>
+    </div>
+  )}
+
+  <!-- Checklist Status Bayar Mahasiswa (Centang Biru / Merah + Minggu Terlewat) -->
+  <div class="card" style="margin-bottom:1.5rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.65rem; margin-bottom:0.85rem;">
+      <div>
+        <h2 style="margin:0; font-size:1.15rem;">Checklist Pembayaran Kas Minggu Ke-{activeWeek}</h2>
+        <small style="color:var(--muted);">Centang Biru = Sudah Bayar • Silang Merah = Belum Bayar • Total minggu terlewat dihitung hingga Minggu ke-{maxRecordedWeek}.</small>
+      </div>
+      <div style="display:flex; align-items:center; gap:0.45rem;">
+        <label for="week_pick" style="margin:0;">Lihat Minggu:</label>
+        <select id="week_pick" style="width:auto;" onchange="window.location.href='/kas?week=' + this.value">
+          {Array.from({ length: 16 }, (_, i) => i + 1).map((w) => (
+            <option value={w} selected={w === activeWeek}>Minggu {w}</option>
+          ))}
+        </select>
+      </div>
+    </div>
+
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>No</th>
+            <th>Nama Mahasiswa</th>
+            <th>NIM</th>
+            <th>Status Minggu {activeWeek}</th>
+            <th>Minggu Terlewat</th>
+            {perms.canWriteKas && <th>Ubah Centang</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {(students ?? []).map((s: any) => {
+            const recThisWeek = (weeklyRows ?? []).find((r: any) => r.student_id === s.id && r.week_number === activeWeek);
+            const isPaid = Boolean(recThisWeek?.is_paid);
+            const paidWeeksSet = new Set(
+              (weeklyRows ?? []).filter((r: any) => r.student_id === s.id && r.is_paid).map((r: any) => r.week_number)
+            );
+            let missedCount = 0;
+            for (let w = 1; w <= maxRecordedWeek; w++) {
+              if (!paidWeeksSet.has(w)) missedCount++;
+            }
+
+            return (
+              <tr>
+                <td>{String(s.row_no).padStart(2, '0')}</td>
+                <td><strong>{s.full_name}</strong></td>
+                <td>{s.nim}</td>
+                <td>
+                  {isPaid ? (
+                    <span class="badge" style="background:#dbeafe; color:#1d4ed8;">✔ Centang Biru (Lunas)</span>
+                  ) : (
+                    <span class="badge" style="background:#fee2e2; color:#b91c1c;">✖ Merah (Belum Bayar)</span>
+                  )}
+                </td>
+                <td>
+                  <strong style={`color:${missedCount > 0 ? '#dc2626' : '#059669'};`}>
+                    {missedCount} Minggu Terlewat
+                  </strong>
+                </td>
+                {perms.canWriteKas && (
+                  <td>
+                    <form method="POST" style="margin:0;">
+                      <input type="hidden" name="action" value="toggle_status" />
+                      <input type="hidden" name="student_id" value={s.id} />
+                      <input type="hidden" name="week_number" value={activeWeek} />
+                      <input type="hidden" name="next_paid" value={isPaid ? 'false' : 'true'} />
+                      <button type="submit" class={`btn ${isPaid ? 'btn-danger' : 'btn-primary'}`} style="padding:0.3rem 0.65rem; font-size:0.78rem;">
+                        {isPaid ? 'Tandai Merah' : 'Centang Biru'}
+                      </button>
+                    </form>
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Riwayat Kas Masuk & Kas Keluar -->
+  <div class="card">
+    <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Buku Kas Masuk &amp; Keluar</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Tanggal</th>
+          <th>Tipe</th>
+          <th>Kategori / Mahasiswa</th>
+          <th>Keterangan</th>
+          <th>Nominal</th>
+        </tr>
+      </thead>
+      <tbody>
+        {(txRows ?? []).length === 0 ? (
+          <tr><td colspan="5" style="color:var(--muted);">Belum ada transaksi kas tercatat.</td></tr>
+        ) : (
+          (txRows ?? []).map((t: any) => (
+            <tr>
+              <td>{t.tx_date}</td>
+              <td>
+                <span class={`badge ${t.tx_type === 'income' ? 'badge-cyan' : 'badge-pink'}`}>
+                  {t.tx_type === 'income' ? 'Kas Masuk' : 'Kas Keluar'}
+                </span>
+              </td>
+              <td>{t.profiles?.full_name ? `${t.profiles.full_name} (${t.category})` : t.category}</td>
+              <td>{t.description}</td>
+              <td><strong>Rp {Number(t.amount).toLocaleString('id-ID')}</strong></td>
+            </tr>
+          ))
+        )}
+      </tbody>
+    </table>
+  </div>
+</BaseLayout>
