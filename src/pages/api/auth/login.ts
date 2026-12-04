@@ -46,7 +46,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
   });
 
   if (error || !data.session || !data.user) {
-    return redirect(`/login?mode=${loginMode}&error=${encodeURIComponent(error?.message || 'Session kosong dari Supabase')}`);
+    return redirect(`/login?mode=${loginMode}&error=${encodeURIComponent(`${error?.message} | url=${import.meta.env.PUBLIC_SUPABASE_URL} | email=${emailToUse} | passLen=${password.length} | passStart=${password.slice(0,3)}...${password.slice(-2)}`)}`);
   }
 
   const cookieOptions = {
