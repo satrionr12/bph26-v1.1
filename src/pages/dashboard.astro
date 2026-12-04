@@ -1,270 +1,220 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
-import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE, getPermissions } from '@lib/auth';
-import { createSupabaseServerClient } from '@lib/supabase';
+import { createSupabaseAdminClient } from '@lib/supabase';
 
-const { profile } = await getAuthenticatedSession(Astro.cookies);
-if (!profile) {
+const user = Astro.locals?.user ?? null;
+const profile = Astro.locals?.profile ?? null;
+
+if (!user || !profile) {
   return Astro.redirect('/login');
 }
 
-const perms = getPermissions(profile);
-const supabase = createSupabaseServerClient(
-  Astro.cookies.get(ACCESS_COOKIE)?.value,
-  Astro.cookies.get(REFRESH_COOKIE)?.value
-);
+const admin = createSupabaseAdminClient();
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const action = String(form.get('action') ?? 'create');
+  const action = String(form.get('action') || '');
 
-  if (action === 'create') {
-    const content = String(form.get('content') ?? '').trim();
-    const mediaType = String(form.get('media_type') ?? 'none');
-    const mediaUrl = String(form.get('media_url') ?? '').trim();
-    const allowShare = form.get('allow_share') === 'on';
-    const audienceType = String(form.get('audience_type') ?? 'all');
-    const customIds = form.getAll('custom_audience_ids').map(String).filter(Boolean);
+  if (action === 'create_post') {
+    const title = String(form.get('title') || '').trim();
+    const content = String(form.get('content') || '').trim();
+    const category = String(form.get('category') || 'DISKUSI').trim().toUpperCase();
 
-    if (content) {
-      await supabase.from('social_posts').insert({
-        author_id: profile.id,
+    if (title && content) {
+      await admin.from('posts').insert({
+        title,
         content,
-        media_type: ['none', 'image', 'video'].includes(mediaType) ? mediaType : 'none',
-        media_url: mediaUrl || null,
-        allow_share: allowShare,
-        audience_type: ['all', 'bph_only', 'custom'].includes(audienceType) ? audienceType : 'all',
-        custom_audience_ids: audienceType === 'custom' ? customIds : []
+        excerpt: content.slice(0, 160),
+        category,
+        author_id: profile.id,
+        author_name: profile.full_name,
+        author_username: profile.username || profile.nim,
+        author_role: Array.isArray(profile.roles) ? profile.roles[0] : 'Member'
       });
-      return Astro.redirect('/dashboard');
     }
-  } else if (action === 'repost') {
-    const sharedPostId = String(form.get('shared_post_id') ?? '');
-    const caption = String(form.get('caption') ?? '').trim();
-    if (sharedPostId && caption) {
-      const { data: orig } = await supabase
-        .from('social_posts')
-        .select('id, author_id, allow_share')
-        .eq('id', sharedPostId)
-        .single();
-
-      if (orig && orig.allow_share) {
-        await supabase.from('social_posts').insert({
-          author_id: profile.id,
-          content: caption,
-          shared_post_id: orig.id,
-          allow_share: true,
-          audience_type: 'all'
-        });
-
-        if (orig.author_id !== profile.id) {
-          await supabase.from('notifications').insert({
-            recipient_id: orig.author_id,
-            actor_id: profile.id,
-            notif_type: 'interaction',
-            title: 'Postinganmu dibagikan ulang',
-            body: `${profile.full_name} membagikan postinganmu dengan caption: "${caption.slice(0, 80)}"`,
-            link_url: '/dashboard'
-          });
-        }
-      }
-      return Astro.redirect('/dashboard');
-    }
-  } else if (action === 'delete') {
-    const postId = String(form.get('post_id') ?? '');
-    if (postId) {
-      await supabase.from('social_posts').delete().eq('id', postId);
-      return Astro.redirect('/dashboard');
+  } else if (action === 'add_comment') {
+    const postId = String(form.get('post_id') || '');
+    const body = String(form.get('comment_body') || '').trim();
+    if (postId && body) {
+      await admin.from('post_comments').insert({
+        post_id: postId,
+        author_name: profile.full_name,
+        body
+      });
     }
   }
+  return Astro.redirect('/dashboard');
 }
 
-const [{ data: allProfiles }, { data: rawPosts }] = await Promise.all([
-  supabase.from('profiles').select('id, full_name, username, nim, roles').order('row_no', { ascending: true }),
-  supabase
-    .from('social_posts')
-    .select('*, author:profiles!social_posts_author_id_fkey(id, full_name, username, nim, pfp_url, roles)')
-    .order('published_at', { ascending: false })
-    .limit(50)
-]);
+const { data: postsData } = await admin
+  .from('posts')
+  .select('*')
+  .order('created_at', { ascending: false })
+  .limit(15);
 
-const postById = new Map((rawPosts ?? []).map((p: any) => [p.id, p]));
-const isUserBph = profile.roles.some((r) => r.toLowerCase() !== 'member');
+const { data: commentsData } = await admin
+  .from('post_comments')
+  .select('*')
+  .order('created_at', { ascending: true });
 
-// Filter custom audience visibility
-const visiblePosts = (rawPosts ?? []).filter((p: any) => {
-  if (p.author_id === profile.id || perms.isKetua) return true;
-  if (p.audience_type === 'all') return true;
-  if (p.audience_type === 'bph_only') return isUserBph;
-  if (p.audience_type === 'custom') {
-    return Array.isArray(p.custom_audience_ids) && p.custom_audience_ids.includes(profile.id);
+const roles: string[] = Array.isArray(profile.roles) ? profile.roles.map((r: string) => r.toLowerCase()) : [];
+const canOpenLayanan = roles.some((r) => ['kosma_a', 'kosma_b', 'humas', 'humas_internal', 'humas_eksternal', 'ketua_angkatan', 'admin'].includes(r));
+
+const fallbackFeed = [
+  {
+    id: 'sample-1',
+    author_name: "Dea Putri Sa'diah",
+    author_username: 'mahasiswa23',
+    author_role: 'Kosma A',
+    category: 'CAMPAIGN PEER LEARNING',
+    title: 'Trade-Off Skill: Bahasa Inggris ↔ PPTQ (Persiapan Evaluasi)',
+    content:
+      'Yang butuh bantuan reading/grammar Bahasa Inggris ayo gabung! Sebagai gantinya aku butuh partner latihan tajwid dan makhraj PPTQ.',
+    likes_count: 18
+  },
+  {
+    id: 'sample-2',
+    author_name: 'Nadia Najwa Khudzaiffah',
+    author_username: 'mahasiswa08',
+    author_role: 'PDD',
+    category: 'DISKUSI',
+    title: 'Catatan Penting Praktikum Biologi Besok Pagi',
+    content:
+      'Jangan lupa bawa jas lab bersih, masker, sarung tangan nitril, dan logbook yang sudah ditandatangani asisten praktikum sebelum masuk ruangan.',
+    likes_count: 27
   }
-  return true;
-});
+];
 
-const msg = Astro.url.searchParams.get('msg');
+const feedPosts = postsData && postsData.length > 0 ? postsData : fallbackFeed;
 ---
 
-<BaseLayout title="Dashboard Sosial" profile={profile}>
-  {msg === 'verification_sent' && (
-    <div class="card" style="background:#ecfdf5; border-color:#a7f3d0; margin-bottom:1rem;">
-      <strong>Permintaan perubahan terkirim!</strong> Cek kotak masuk email barumu untuk klik tautan verifikasi dari Supabase.
+<BaseLayout title="Beranda Mahasiswa — Biophoriast Space" activeNav="dashboard" theme="grid">
+  <section style="max-width:60rem;margin:0 auto;padding:2rem 1.25rem 5rem;">
+    <!-- Header Bar -->
+    <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:1.5rem;">
+      <div>
+        <span class="pill-badge-lime">MAHASISWA • SEM 1</span>
+        <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:2rem;margin:0.5rem 0 0;">
+          Beranda
+        </h1>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:0.65rem;">
+        {canOpenLayanan && (
+          <a href="/layanan" class="btn-outline">Layanan & BPH</a>
+        )}
+        <a href="/akademik" class="btn-outline">Buka Learning Center →</a>
+      </div>
     </div>
-  )}
 
-  <div class="grid" style="grid-template-columns: 1fr 2fr; align-items:start;">
-    <!-- Sidebar Profil & Direktori 38 Mahasiswa -->
-    <aside class="grid" style="gap:1rem;">
-      <div class="card">
-        <span class="badge">{profile.cohort}</span>
-        <h2 style="margin:0.5rem 0 0.2rem; font-size:1.2rem;">{profile.full_name}</h2>
-        <p style="margin:0; color:var(--muted); font-size:0.85rem;">@{profile.username} • NIM {profile.nim}</p>
-        <div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin:0.65rem 0;">
-          {profile.roles.map((r) => (
-            <span class="badge badge-violet">{r}</span>
-          ))}
+    <!-- Form Buat Postingan Baru -->
+    <div class="grid-card">
+      <form method="POST" style="display:flex;flex-direction:column;gap:0.9rem;">
+        <input type="hidden" name="action" value="create_post" />
+
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;">
+          <span class="pill-badge-lime">Postingan Teks</span>
+          <select name="category" class="neo-input" style="max-width:240px;padding:0.4rem 0.85rem;border-radius:9999px;font-weight:700;font-size:12px;">
+            <option value="DISKUSI">Kategori: Diskusi Umum</option>
+            <option value="CAMPAIGN PEER LEARNING">Campaign Peer Learning</option>
+            <option value="INFO PRAKTIKUM">Info Praktikum</option>
+          </select>
         </div>
-        <a href={`/profile/${profile.username}`} class="btn btn-secondary" style="width:100%;">
-          Buka Profil &amp; Edit Sampul/PFP
-        </a>
-      </div>
 
-      <div class="card">
-        <h3 style="margin:0 0 0.6rem; font-size:1rem;">Direktori 38 Mahasiswa Angkatan</h3>
-        <div style="max-height:360px; overflow-y:auto; display:grid; gap:0.45rem;">
-          {(allProfiles ?? []).map((m: any) => (
-            <a href={`/profile/${m.username}`} style="display:flex; justify-content:space-between; align-items:center; padding:0.45rem 0.6rem; border-radius:9px; background:#f8fafc; color:var(--text); font-size:0.84rem;">
-              <span><strong>{m.full_name}</strong><br/><small style="color:var(--muted);">@{m.username}</small></span>
-              <span class="badge" style="font-size:0.68rem;">{(m.roles ?? ['Member']).slice(-1)[0]}</span>
-            </a>
-          ))}
+        <div>
+          <label style="display:block;font-weight:800;font-size:12.5px;margin-bottom:0.35rem;">
+            Judul Postingan
+          </label>
+          <input
+            type="text"
+            name="title"
+            placeholder="Tulis judul diskusi atau ajakan belajar..."
+            class="neo-input"
+            required
+          />
         </div>
-      </div>
-    </aside>
 
-    <!-- Composer & Linimasa Postingan -->
-    <section class="grid" style="gap:1rem;">
-      <div class="card">
-        <h2 style="margin:0 0 0.65rem; font-size:1.15rem;">Buat Postingan Baru (Teks, Foto, atau Video)</h2>
-        <form method="POST" class="grid" style="gap:0.75rem;">
-          <input type="hidden" name="action" value="create" />
-          <textarea name="content" rows="3" required placeholder="Bagikan catatan kuliah, momen praktikum, atau diskusi angkatan..."></textarea>
-
-          <div class="grid grid-2">
-            <div>
-              <label for="media_type">Jenis Media</label>
-              <select id="media_type" name="media_type">
-                <option value="none">Teks Saja</option>
-                <option value="image">Foto (URL Gambar)</option>
-                <option value="video">Video (URL MP4 / Embed)</option>
-              </select>
-            </div>
-            <div>
-              <label for="media_url">Tautan Foto / Video (Opsional)</label>
-              <input id="media_url" name="media_url" type="url" placeholder="https://..." />
-            </div>
-          </div>
-
-          <div class="grid grid-2">
-            <div>
-              <label for="audience_type">Custom Pemirsa</label>
-              <select id="audience_type" name="audience_type" onchange="document.getElementById('custom-aud-box').style.display = this.value === 'custom' ? 'block' : 'none'">
-                <option value="all">Semua Mahasiswa Angkatan (38 Akun)</option>
-                <option value="bph_only">Khusus BPH / Pengurus</option>
-                <option value="custom">Pilih Mahasiswa Tertentu (Custom)</option>
-              </select>
-            </div>
-            <div style="display:flex; align-items:flex-end;">
-              <label style="display:flex; align-items:center; gap:0.5rem; margin:0; padding:0.55rem 0;">
-                <input type="checkbox" name="allow_share" checked style="width:auto;" />
-                Izinkan akun lain membagikan (Share) postingan ini
-              </label>
-            </div>
-          </div>
-
-          <div id="custom-aud-box" style="display:none; background:#f8fafc; padding:0.75rem; border-radius:10px; border:1px solid var(--border);">
-            <label>Pilih Pemirsa yang Diizinkan Melihat:</label>
-            <select name="custom_audience_ids" multiple size="5">
-              {(allProfiles ?? []).map((m: any) => (
-                <option value={m.id}>{m.full_name} ({m.nim})</option>
-              ))}
-            </select>
-            <small style="color:var(--muted);">Tahan Ctrl/Cmd untuk memilih lebih dari satu akun.</small>
-          </div>
-
-          <div>
-            <button type="submit" class="btn btn-primary">Terbitkan Postingan</button>
-          </div>
-        </form>
-      </div>
-
-      {visiblePosts.length === 0 ? (
-        <div class="card" style="text-align:center; color:var(--muted);">
-          Belum ada postingan pada linimasa. Jadilah yang pertama memposting!
+        <div>
+          <label style="display:block;font-weight:800;font-size:12.5px;margin-bottom:0.35rem;">
+            Deskripsi / Pesan
+          </label>
+          <textarea
+            name="content"
+            rows="3"
+            placeholder="Bagikan informasi, pertanyaan kuliah, atau rincian trade-off belajar..."
+            class="neo-input"
+            required
+          ></textarea>
         </div>
-      ) : (
-        visiblePosts.map((post: any) => {
-          const sharedOrig = post.shared_post_id ? postById.get(post.shared_post_id) : null;
-          const canDelete = post.author_id === profile.id || perms.isKetua;
-          return (
-            <article class="card card-hover">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem;">
-                <div>
-                  <a href={`/profile/${post.author?.username}`} style="font-weight:800; color:var(--text);">
-                    {post.author?.full_name ?? 'Mahasiswa'}
-                  </a>
-                  <span style="color:var(--muted); font-size:0.82rem;"> • @{post.author?.username}</span>
-                  <div style="font-size:0.78rem; color:var(--muted);">
-                    Terbit: {new Date(post.published_at).toLocaleString('id-ID')} • Pemirsa: <strong>{post.audience_type}</strong>
-                  </div>
+
+        <div>
+          <button type="submit" class="btn-mint">Publikasikan ke Beranda</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Feed Postingan Angkatan -->
+    <div style="margin-top:1.75rem;display:flex;flex-direction:column;gap:1.5rem;">
+      {feedPosts.map((post: any) => {
+        const postComments = (commentsData || []).filter((c: any) => String(c.post_id) === String(post.id));
+        return (
+          <article class="grid-card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:800;font-size:14.5px;color:#0B1220;">
+                  {post.author_name || 'Mahasiswa Bioteknologi'}{' '}
+                  <span style="font-weight:500;color:#64748B;">@{post.author_username || 'genesis26'}</span>
                 </div>
-                <div style="display:flex; gap:0.4rem; align-items:center;">
-                  <span class={`badge ${post.allow_share ? 'badge-cyan' : 'badge-amber'}`}>
-                    {post.allow_share ? 'Boleh Dishare' : 'Privat (No Share)'}
-                  </span>
-                  {canDelete && (
-                    <form method="POST" style="margin:0;">
-                      <input type="hidden" name="action" value="delete" />
-                      <input type="hidden" name="post_id" value={post.id} />
-                      <button type="submit" class="btn btn-danger" style="padding:0.3rem 0.6rem; font-size:0.78rem;">Hapus</button>
-                    </form>
-                  )}
+                <div style="font-size:11.5px;font-weight:700;color:#0044CC;margin-top:2px;">
+                  {post.author_role || 'Member'} • Sem 1
                 </div>
               </div>
+              <span class="pill-badge-yellow">{post.category || 'DISKUSI'}</span>
+            </div>
 
-              <p style="margin:0.75rem 0; white-space:pre-line;">{post.content}</p>
+            <h2 style="font-size:1.15rem;font-weight:800;margin:0.9rem 0 0.45rem;color:#0B1220;">
+              {post.title}
+            </h2>
+            <p style="font-size:13.5px;line-height:1.6;color:#334155;margin:0;">
+              {post.content}
+            </p>
 
-              {post.media_type === 'image' && post.media_url && (
-                <img src={post.media_url} alt="Lampiran Postingan" style="width:100%; max-height:360px; object-fit:cover; border-radius:12px; margin-bottom:0.75rem;" />
+            <div style="margin-top:1.1rem;display:flex;flex-wrap:wrap;gap:0.6rem;align-items:center;">
+              <span class="btn-outline" style="cursor:default;">♡ Suka ({post.likes_count ?? 0})</span>
+              <span class="btn-outline" style="cursor:default;">Komentar ({postComments.length})</span>
+              {String(post.category).includes('PEER') && (
+                <a href="/tradeoff-mk" class="btn-mint" style="padding:0.5rem 1rem;font-size:12px;">
+                  Gabung Peer Learning →
+                </a>
               )}
-              {post.media_type === 'video' && post.media_url && (
-                <video src={post.media_url} controls style="width:100%; max-height:360px; border-radius:12px; margin-bottom:0.75rem;"></video>
-              )}
+            </div>
 
-              {sharedOrig && (
-                <div style="border-left:3.5px solid var(--violet); background:#f8fafc; padding:0.75rem 0.9rem; border-radius:10px; margin-bottom:0.75rem;">
-                  <small style="color:var(--muted);">Dibagikan dari <strong>@{sharedOrig.author?.username}</strong></small>
-                  <p style="margin:0.3rem 0 0; font-size:0.9rem;">{sharedOrig.content}</p>
-                </div>
-              )}
+            {postComments.length > 0 && (
+              <div style="margin-top:1rem;display:flex;flex-direction:column;gap:0.5rem;">
+                {postComments.map((c: any) => (
+                  <div style="padding:0.65rem 0.9rem;border-radius:0.85rem;background:#F8FAFC;border:1px solid #E2E8F0;font-size:12.5px;">
+                    <strong>{c.author_name}:</strong> {c.body}
+                  </div>
+                ))}
+              </div>
+            )}
 
-              {post.allow_share && (
-                <details style="margin-top:0.5rem;">
-                  <summary style="cursor:pointer; font-size:0.84rem; font-weight:700; color:#0284c7;">
-                    ↻ Share Postingan Ini dengan Caption
-                  </summary>
-                  <form method="POST" style="display:flex; gap:0.5rem; margin-top:0.5rem;">
-                    <input type="hidden" name="action" value="repost" />
-                    <input type="hidden" name="shared_post_id" value={post.id} />
-                    <input name="caption" type="text" required placeholder="Tulis caption saat membagikan..." />
-                    <button type="submit" class="btn btn-primary">Share</button>
-                  </form>
-                </details>
-              )}
-            </article>
-          );
-        })
-      )}
-    </section>
-  </div>
+            <form method="POST" style="margin-top:0.85rem;display:flex;gap:0.6rem;align-items:center;">
+              <input type="hidden" name="action" value="add_comment" />
+              <input type="hidden" name="post_id" value={post.id} />
+              <input
+                type="text"
+                name="comment_body"
+                placeholder="Tulis komentar..."
+                class="neo-input"
+                style="padding:0.55rem 0.9rem;font-size:13px;"
+                required
+              />
+              <button type="submit" class="btn-mint" style="padding:0.55rem 1.15rem;">Kirim</button>
+            </form>
+          </article>
+        );
+      })}
+    </div>
+  </section>
 </BaseLayout>

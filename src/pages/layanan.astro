@@ -1,0 +1,206 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { createSupabaseAdminClient } from '@lib/supabase';
+
+const user = Astro.locals?.user ?? null;
+const profile = Astro.locals?.profile ?? null;
+
+if (!user || !profile) {
+  return Astro.redirect('/login');
+}
+
+const rawRoles: string[] = Array.isArray(profile.roles) ? profile.roles : [];
+const normRoles = rawRoles.map((r) => r.toLowerCase().trim());
+
+const isKosmaA = normRoles.some((r) => r.includes('kosma a') || r === 'kosma_a');
+const isKosmaB = normRoles.some((r) => r.includes('kosma b') || r === 'kosma_b');
+const isKetua = normRoles.some((r) => r.includes('ketua') || r === 'admin');
+const isHumas = normRoles.some((r) => r.includes('humas'));
+
+const canReadInbox = isKosmaA || isKosmaB || isKetua || isHumas;
+const canWriteProgress = isKosmaA || isKosmaB || isKetua;
+
+if (!canReadInbox) {
+  return Astro.redirect('/dashboard');
+}
+
+const admin = createSupabaseAdminClient();
+let feedbackMsg = '';
+let feedbackErr = '';
+
+if (Astro.request.method === 'POST') {
+  if (!canWriteProgress) {
+    feedbackErr = 'Akses ditolak: Hanya Kosma A, Kosma B, dan Ketua Angkatan yang dapat mengisi progres tindak lanjut.';
+  } else {
+    const form = await Astro.request.formData();
+    const ticketKey = String(form.get('ticket_key') || '').trim().toUpperCase();
+    const stageTitle = String(form.get('stage_title') || '').trim();
+    const notes = String(form.get('notes') || '').trim();
+
+    if (!ticketKey || !stageTitle || !notes) {
+      feedbackErr = 'Semua kolom wajib diisi.';
+    } else {
+      const { data: existing } = await admin
+        .from('tickets')
+        .select('unique_key')
+        .eq('unique_key', ticketKey)
+        .maybeSingle();
+
+      if (!existing) {
+        feedbackErr = `Unique key "${ticketKey}" tidak ditemukan di kotak masuk tiket.`;
+      } else {
+        const authorRole = isKetua ? 'Ketua Angkatan' : isKosmaA ? 'Kosma A' : 'Kosma B';
+        const { error: insertErr } = await admin.from('ticket_updates').insert({
+          ticket_key: ticketKey,
+          stage_title: stageTitle,
+          notes,
+          author_role: authorRole
+        });
+
+        if (insertErr) {
+          feedbackErr = insertErr.message;
+        } else {
+          await admin.from('tickets').update({ status: 'Ditindaklanjuti' }).eq('unique_key', ticketKey);
+          feedbackMsg = `Tahapan progres untuk ${ticketKey} berhasil dipublikasikan ke halaman Progress.`;
+        }
+      }
+    }
+  }
+}
+
+const { data: inboxTickets } = await admin
+  .from('tickets')
+  .select('*')
+  .order('created_at', { ascending: false })
+  .limit(20);
+
+const roleLabel = isKetua
+  ? 'ROLE: KETUA ANGKATAN'
+  : isKosmaA
+  ? 'ROLE: KOSMA A (KETUA KELAS)'
+  : isKosmaB
+  ? 'ROLE: KOSMA B (KETUA KELAS)'
+  : 'ROLE: HUMAS (MONITORING ONLY)';
+---
+
+<BaseLayout title="Panel Kerja — Aspirasi RUAS & Tindak Lanjut" activeNav="layanan" theme="grid">
+  <section style="max-width:74rem;margin:0 auto;padding:2rem 1.25rem 5rem;">
+    <!-- Top Sub-Nav Pill -->
+    <div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:1.5rem;">
+      <a href="/dashboard" class="btn-outline">← Kembali ke Beranda</a>
+      <span class="btn-mint" style="cursor:default;">Panel Kosma & Handling</span>
+      <a href="/progress" class="btn-outline">Lihat Halaman Publik Progress ↗</a>
+    </div>
+
+    <!-- Header Banner Card -->
+    <div class="grid-card">
+      <span class="pill-badge-lime">{roleLabel}</span>
+      <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.65rem;margin:0.75rem 0 0.4rem;">
+        Panel Kerja Kosma — Aspirasi RUAS & Tindak Lanjut Progress
+      </h1>
+      <p style="font-size:13.5px;color:#475569;margin:0;line-height:1.55;">
+        Pantau seluruh aspirasi & laporan anonim yang masuk dari halaman RUAS/Sharing, lalu tambahkan catatan tindak lanjut yang langsung tampil di halaman publik Progress.
+      </p>
+    </div>
+
+    {feedbackMsg && (
+      <div class="grid-card" style="margin-top:1.25rem;background:#DCFCE7;">
+        <p style="margin:0;font-weight:800;font-size:13.5px;color:#14532D;">✔ {feedbackMsg}</p>
+      </div>
+    )}
+
+    {feedbackErr && (
+      <div class="grid-card" style="margin-top:1.25rem;background:#FEE2E2;">
+        <p style="margin:0;font-weight:800;font-size:13.5px;color:#991B1B;">⚠ {feedbackErr}</p>
+      </div>
+    )}
+
+    <!-- 2-Column Workspace -->
+    <div style="margin-top:1.5rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1.5rem;align-items:start;">
+      <!-- Left: Kotak Masuk (Kosma A, Kosma B, Humas, Ketua Angkatan) -->
+      <div class="grid-card">
+        <h2 style="font-size:1.15rem;font-weight:800;margin:0 0 0.85rem;">
+          Kotak Masuk Aspirasi RUAS & Sharing
+        </h2>
+
+        {!inboxTickets || inboxTickets.length === 0 ? (
+          <p style="font-size:13px;color:#475569;line-height:1.6;">
+            Belum ada kiriman baru. Contoh tiket aktif: <strong>BIO-RUAS-8821</strong> & <strong>BIO-SHR-4419</strong>.
+          </p>
+        ) : (
+          <div style="display:flex;flex-direction:column;gap:0.85rem;">
+            {inboxTickets.map((t: any) => (
+              <div style="padding:1rem;border-radius:1rem;border:1.5px solid #0B1220;background:#F8FAFC;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                  <span class="pill-badge-lime">{t.unique_key}</span>
+                  <span style="font-size:11px;font-weight:800;color:#0044CC;">{t.status}</span>
+                </div>
+                <p style="font-size:13px;color:#1E293B;margin:0.65rem 0 0;line-height:1.5;">
+                  {t.summary}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <!-- Right: Form Update Progress (Hanya Kosma A, Kosma B, dan Ketua Angkatan) -->
+      <div class="grid-card">
+        <h2 style="font-size:1.15rem;font-weight:800;margin:0 0 1rem;">
+          Update Progress Tindak Lanjut
+        </h2>
+
+        {canWriteProgress ? (
+          <form method="POST" style="display:flex;flex-direction:column;gap:1rem;">
+            <div>
+              <label style="display:block;font-weight:800;font-size:12.5px;margin-bottom:0.35rem;">
+                Unique Key Tiket
+              </label>
+              <input
+                type="text"
+                name="ticket_key"
+                placeholder="Contoh: BIO-RUAS-8821"
+                class="neo-input"
+                required
+              />
+            </div>
+
+            <div>
+              <label style="display:block;font-weight:800;font-size:12.5px;margin-bottom:0.35rem;">
+                Judul Tahapan Tindak Lanjut
+              </label>
+              <input
+                type="text"
+                name="stage_title"
+                placeholder="Contoh: Koordinasi dengan Dosen Pengampu Selesai"
+                class="neo-input"
+                required
+              />
+            </div>
+
+            <div>
+              <label style="display:block;font-weight:800;font-size:12.5px;margin-bottom:0.35rem;">
+                Keterangan Hasil Tindak Lanjut
+              </label>
+              <textarea
+                name="notes"
+                rows="4"
+                placeholder="Jelaskan hasil diskusi atau solusi yang sudah disepakati..."
+                class="neo-input"
+                required
+              ></textarea>
+            </div>
+
+            <button type="submit" class="btn-mint" style="width:100%;">
+              Publikasikan ke Halaman Progress
+            </button>
+          </form>
+        ) : (
+          <div style="padding:1.1rem;border-radius:1rem;background:#FEF9C3;border:1.5px solid #0B1220;font-size:13px;line-height:1.55;">
+            <strong>Mode Pantau (Humas):</strong> Akun Humas dapat memantau seluruh kotak masuk aspirasi secara penuh. Pengisian progres tindak lanjut dikhususkan bagi <strong>Kosma A</strong>, <strong>Kosma B</strong>, dan <strong>Ketua Angkatan</strong>.
+          </div>
+        )}
+      </div>
+    </div>
+  </section>
+</BaseLayout>

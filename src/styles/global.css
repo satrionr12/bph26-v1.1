@@ -809,3 +809,101 @@ main > section:nth-child(2) > div > div:nth-child(2) .neo-card > div:first-child
 #menu-drawer-panel .space-y-2\.5 a:hover { background: #A3FF00; }
 #menu-drawer-panel .space-y-2\.5 a > div:first-child { font-weight: 800; font-size: 14px; }
 #menu-drawer-panel .space-y-2\.5 a > div:last-child { font-size: 12px; color: #475569; margin-top: 2px; }
+
+
+/* === GRAPH PAPER GRID THEME FOR SUBPAGES (/progress, /dashboard, /layanan) === */
+body.page-grid {
+  background-color: #FFFFFF !important;
+  background-image:
+    linear-gradient(to right, #E8EEF5 1px, transparent 1px),
+    linear-gradient(to bottom, #E8EEF5 1px, transparent 1px) !important;
+  background-size: 32px 32px !important;
+  color: #0B1220 !important;
+}
+body.page-grid header.sticky {
+  background-color: #FFFFFF !important;
+  border-bottom: 1.5px solid #0B1220 !important;
+}
+body.page-grid header a.group > span:first-child { color: #0B1220 !important; }
+body.page-grid header nav > a,
+body.page-grid header nav > div > button {
+  background: #FFFFFF !important;
+  color: #0B1220 !important;
+  border: 1.5px solid #0B1220 !important;
+  font-weight: 700;
+}
+body.page-grid header nav > a.nav-active,
+body.page-grid header nav > div > button.nav-active {
+  background: #4CE68A !important;
+  box-shadow: 2px 2px 0 #0B1220 !important;
+  font-weight: 800 !important;
+}
+.grid-card {
+  background: #FFFFFF;
+  border: 2px solid #0B1220;
+  border-radius: 1.5rem;
+  box-shadow: 0 5px 0 #0B1220;
+  padding: 1.75rem;
+}
+.pill-badge-lime {
+  display: inline-block;
+  padding: 0.25rem 0.8rem;
+  border-radius: 9999px;
+  background: #A3FF00;
+  color: #0B1220;
+  border: 1.5px solid #0B1220;
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.pill-badge-yellow {
+  display: inline-block;
+  padding: 0.25rem 0.8rem;
+  border-radius: 9999px;
+  background: #FEF08A;
+  color: #0B1220;
+  border: 1.5px solid #0B1220;
+  font-weight: 800;
+  font-size: 11px;
+}
+.neo-input {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border-radius: 0.85rem;
+  border: 1.5px solid #0B1220;
+  background: #FFFFFF;
+  font-size: 14px;
+  font-family: inherit;
+  color: #0B1220;
+}
+.neo-input:focus { outline: none; box-shadow: 0 0 0 3px #A3FF00; }
+.btn-mint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.7rem 1.4rem;
+  border-radius: 9999px;
+  background: #3EE07F;
+  color: #0B1220;
+  border: 1.5px solid #0B1220;
+  font-weight: 800;
+  font-size: 13px;
+  box-shadow: 2px 2px 0 #0B1220;
+  cursor: pointer;
+}
+.btn-mint:hover { background: #2fd170; }
+.btn-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1.1rem;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  color: #0B1220;
+  border: 1.5px solid #0B1220;
+  font-weight: 800;
+  font-size: 12px;
+  cursor: pointer;
+}
+.btn-outline:hover { background: #A3FF00; }
