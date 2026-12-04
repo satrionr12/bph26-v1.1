@@ -76,15 +76,15 @@ const profile = Astro.locals?.profile ?? null;
               <span class="text-[10px]">▼</span>
             </button>
             <div class="hidden group-hover:block focus-within:block absolute left-0 mt-1.5 w-52 rounded-2xl bg-white border-2 border-[#0B1220] shadow-[4px_4px_0_#0B1220] p-1.5 z-50">
-              <a href="/ruas" class="block px-3 py-2 rounded-xl hover:bg-[#A3FF00] transition">
+              <a href="/voice/ruas" class="block px-3 py-2 rounded-xl hover:bg-[#A3FF00] transition">
                 <div class="text-xs font-extrabold text-[#0B1220]">Ruas</div>
                 <div class="text-[11px] text-slate-600">Ruang Aspirasi Angkatan</div>
               </a>
-              <a href="/menfess" class="block px-3 py-2 rounded-xl hover:bg-[#3EE07F] transition mt-0.5">
+              <a href="/voice/menfess" class="block px-3 py-2 rounded-xl hover:bg-[#3EE07F] transition mt-0.5">
                 <div class="text-xs font-extrabold text-[#0B1220]">Menfess</div>
                 <div class="text-[11px] text-slate-600">Mention & Confess</div>
               </a>
-              <a href="/sharing" class="block px-3 py-2 rounded-xl hover:bg-[#A3FF00] transition mt-0.5">
+              <a href="/voice/sharing" class="block px-3 py-2 rounded-xl hover:bg-[#A3FF00] transition mt-0.5">
                 <div class="text-xs font-extrabold text-[#0B1220]">Sharing</div>
                 <div class="text-[11px] text-slate-600">From Sharing to Handling</div>
               </a>
@@ -105,11 +105,11 @@ const profile = Astro.locals?.profile ?? null;
               <span class="text-[10px]">▼</span>
             </button>
             <div class="hidden group-hover:block focus-within:block absolute left-0 mt-1.5 w-56 rounded-2xl bg-white border-2 border-[#0B1220] shadow-[4px_4px_0_#0B1220] p-1.5 z-50">
-              <a href="/learning" class="block px-3 py-2 rounded-xl hover:bg-[#A3FF00] transition">
+              <a href="/akademik" class="block px-3 py-2 rounded-xl hover:bg-[#A3FF00] transition">
                 <div class="text-xs font-extrabold text-[#0B1220]">Learning Center</div>
                 <div class="text-[11px] text-slate-600">Materi, Latihan Soal & CPMK</div>
               </a>
-              <a href="/peer-learning" class="block px-3 py-2 rounded-xl hover:bg-[#3EE07F] transition mt-0.5">
+              <a href="/tradeoff-mk" class="block px-3 py-2 rounded-xl hover:bg-[#3EE07F] transition mt-0.5">
                 <div class="text-xs font-extrabold text-[#0B1220]">Peer Learning</div>
                 <div class="text-[11px] text-slate-600">Kelompok Belajar & Tutor Sebaya</div>
               </a>
@@ -117,7 +117,7 @@ const profile = Astro.locals?.profile ?? null;
           </div>
 
           <a
-            href="/progress"
+            href="/bioference"
             class:list={[
               'px-4 py-1.5 rounded-full text-xs sm:text-[13px] font-bold transition border-[1.5px]',
               activeNav === 'progress'
@@ -188,27 +188,27 @@ const profile = Astro.locals?.profile ?? null;
               <div class="text-xs text-slate-600 mt-0.5">Dashboard kegiatan & 3 postingan teratas</div>
             </a>
 
-            <a href="/ruas" class="block p-3.5 rounded-2xl border-[1.5px] border-[#0B1220] bg-white hover:bg-[#A3FF00] transition">
+            <a href="/voice/ruas" class="block p-3.5 rounded-2xl border-[1.5px] border-[#0B1220] bg-white hover:bg-[#A3FF00] transition">
               <div class="font-extrabold text-sm text-[#0B1220]">Ruas</div>
               <div class="text-xs text-slate-600 mt-0.5">Ruang Aspirasi</div>
             </a>
 
-            <a href="/menfess" class="block p-3.5 rounded-2xl border-[1.5px] border-[#0B1220] bg-[#4CE68A] hover:bg-[#3EE07F] shadow-[2px_2px_0_#0B1220] transition">
+            <a href="/voice/menfess" class="block p-3.5 rounded-2xl border-[1.5px] border-[#0B1220] bg-[#4CE68A] hover:bg-[#3EE07F] shadow-[2px_2px_0_#0B1220] transition">
               <div class="font-extrabold text-sm text-[#0B1220]">Menfess</div>
               <div class="text-xs text-[#0B1220]/80 mt-0.5">Mention & Confess</div>
             </a>
 
-            <a href="/sharing" class="block p-3.5 rounded-2xl border-[1.5px] border-[#0B1220] bg-white hover:bg-[#A3FF00] transition">
+            <a href="/voice/sharing" class="block p-3.5 rounded-2xl border-[1.5px] border-[#0B1220] bg-white hover:bg-[#A3FF00] transition">
               <div class="font-extrabold text-sm text-[#0B1220]">Sharing</div>
               <div class="text-xs text-slate-600 mt-0.5">From Sharing to Handling</div>
             </a>
 
-            <a href="/progress" class="block p-3.5 rounded-2xl border-[1.5px] border-[#0B1220] bg-white hover:bg-[#A3FF00] transition">
+            <a href="/bioference" class="block p-3.5 rounded-2xl border-[1.5px] border-[#0B1220] bg-white hover:bg-[#A3FF00] transition">
               <div class="font-extrabold text-sm text-[#0B1220]">Progress</div>
               <div class="text-xs text-slate-600 mt-0.5">Cek timeline tindaklanjut tiket Ruas/Sharing</div>
             </a>
 
-            <a href="/learning" class="block p-3.5 rounded-2xl border-[1.5px] border-[#0B1220] bg-white hover:bg-[#A3FF00] transition">
+            <a href="/akademik" class="block p-3.5 rounded-2xl border-[1.5px] border-[#0B1220] bg-white hover:bg-[#A3FF00] transition">
               <div class="font-extrabold text-sm text-[#0B1220]">Learning Center</div>
               <div class="text-xs text-slate-600 mt-0.5">Materi, Latihan Soal, CPMK & Peer Learning</div>
             </a>
