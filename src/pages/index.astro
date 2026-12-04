@@ -1,136 +1,253 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
-import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE } from '@lib/auth';
 import { createSupabaseServerClient } from '@lib/supabase';
 
-const { profile } = await getAuthenticatedSession(Astro.cookies);
-const supabase = createSupabaseServerClient(
-  Astro.cookies.get(ACCESS_COOKIE)?.value,
-  Astro.cookies.get(REFRESH_COOKIE)?.value
-);
+const supabase = createSupabaseServerClient();
 
-const { data: topArticles } = await supabase
-  .from('articles')
-  .select('id, title, slug, category, excerpt, cover_url, attachment_pdf_url, published_at, profiles(full_name)')
-  .eq('is_published', true)
-  .order('published_at', { ascending: false })
-  .limit(6);
+const [agendasRes, postsRes] = await Promise.all([
+  supabase.from('agendas').select('*').order('event_date', { ascending: true }).limit(3),
+  supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(3)
+]);
 
-const { count: studentCount } = await supabase
-  .from('profiles')
-  .select('id', { count: 'exact', head: true });
+const defaultAgendas = [
+  {
+    id: 'ag-1',
+    date_label: 'SENIN, 30 NOV 2026 • 08:00 WIB',
+    title: 'Briefing Praktikum Mikrobiologi Dasar & Sterilisasi Lab',
+    location: 'Laboratorium Bioteknologi Terpadu • Kosma A & PJMK Biologi',
+    description:
+      'Wajib membawa jas lab, masker, sarung tangan nitril, dan logbook praktikum yang sudah ditandatangani.'
+  },
+  {
+    id: 'ag-2',
+    date_label: 'RABU, 02 DES 2026 • 19:30 WIB',
+    title: 'Sesi Peer Learning: Bahasa Inggris & Tajwid PPTQ',
+    location: 'Zoom Meeting (Link via Menu Layanan) • Humas & Peer Learning',
+    description:
+      'Diskusi interaktif persiapan evaluasi akhir semester untuk mata kuliah Bahasa Inggris dan PPTQ.'
+  },
+  {
+    id: 'ag-3',
+    date_label: 'JUMAT, 04 DES 2026 • 15:30 WIB',
+    title: 'Evaluasi Kas Bulanan & Aspirasi Angkatan Genesis',
+    location: 'Ruang Kelas 1A Bioteknologi • BPH Kelas 1A',
+    description:
+      'Pemaparan laporan transparansi kas bulanan oleh Bendahara serta pembacaan progres tindak lanjut RUAS.'
+  }
+];
+
+const defaultPosts = [
+  {
+    id: 'post-1',
+    category: 'AKADEMIK',
+    title: 'Panduan Praktikum Dasar Mikrobiologi & Teknik Aseptik Laboratorium',
+    excerpt:
+      'Ringkasan prosedur sterilisasi autoklaf, pembuatan media NA/PDA, serta teknik inokulasi cawan petri agar bebas kontaminasi silang.',
+    date_label: '26 Nov 2026',
+    url: '/learning'
+  },
+  {
+    id: 'post-2',
+    category: 'PEER LEARNING',
+    title: 'Open Recruitment Peer Learning: Tukar Skill Bahasa Inggris & PPTQ',
+    excerpt:
+      'Program kolaborasi belajar antar mahasiswa angkatan dengan kuota maksimal peserta per ruang diskusi Zoom terjadwal.',
+    date_label: '24 Nov 2026',
+    url: '/peer-learning'
+  },
+  {
+    id: 'post-3',
+    category: 'PROGRESS',
+    title: 'Rekap Aspirasi RUAS Bulan November & Tindak Lanjut Fasilitas Kelas',
+    excerpt:
+      'Laporan transparansi penyampaian aspirasi mahasiswa terkait jadwal praktikum, modul digital, dan ruang diskusi angkatan.',
+    date_label: '21 Nov 2026',
+    url: '/progress'
+  }
+];
+
+const agendas =
+  agendasRes.data && agendasRes.data.length > 0
+    ? agendasRes.data.map((item: any) => ({
+        id: item.id,
+        date_label: item.date_label || item.schedule_text || 'AGENDA TERJADWAL',
+        title: item.title,
+        location: item.location || 'Kampus UIN Siber Syekh Nurjati Cirebon',
+        description: item.description || item.summary || ''
+      }))
+    : defaultAgendas;
+
+const posts =
+  postsRes.data && postsRes.data.length > 0
+    ? postsRes.data.map((p: any) => ({
+        id: p.id,
+        category: (p.category || 'PUBLIKASI').toUpperCase(),
+        title: p.title,
+        excerpt: p.excerpt || p.summary || (p.content ? String(p.content).slice(0, 145) + '...' : ''),
+        date_label: p.created_at
+          ? new Date(p.created_at).toLocaleDateString('id-ID', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric'
+            })
+          : 'Terbaru',
+        url: p.slug ? `/posts/${p.slug}` : '/learning'
+      }))
+    : defaultPosts;
 ---
 
-<BaseLayout title="Homepage v21" profile={profile}>
-  <!-- Hero Section v21 -->
-  <section class="hero-v21" style="margin-bottom:1.75rem;">
-    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem; margin-bottom:1rem;">
-      <span class="badge" style="background:rgba(16,185,129,0.22); color:#6ee7b7;">
-        Biophoriast Space v21 • Bioteknologi Angkatan 2026
-      </span>
-
-      <div style="display:inline-flex; align-items:center; gap:0.5rem;">
-        <!-- Elemen tanda panah melengkung menuju border text managed by the team -->
-        <svg width="46" height="28" viewBox="0 0 60 36" fill="none" aria-hidden="true" style="color:#38bdf8;">
-          <path d="M4 28 C 18 6, 38 6, 52 20" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="3 3"/>
-          <path d="M45 21 L54 22 L52 13" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<BaseLayout title="BIOPHORIAST SPACE — #GASS THE HANDLING" activeNav="home">
+  <section class="relative bg-[#0044CC] text-white pt-10 pb-16 sm:pt-14 sm:pb-20 px-4 overflow-hidden">
+    <div class="max-w-4xl mx-auto flex flex-col items-center text-center select-none">
+      <div class="inline-flex items-center justify-center gap-2 sm:gap-4 leading-none">
+        <h1 class="font-['Space_Grotesk'] font-extrabold text-[3.35rem] sm:text-[5.5rem] md:text-[6.5rem] tracking-tight leading-[0.95]">
+          <span class="text-[#A3FF00]">#</span><span class="text-white">GASS</span>
+        </h1>
+        <svg class="w-9 h-9 sm:w-12 sm:h-12 text-[#A3FF00] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+          <path d="M21 3v5h-5" />
         </svg>
-        <span class="managed-border-pill">managed by the team</span>
+      </div>
+
+      <div class="mt-2 sm:mt-3 inline-flex flex-wrap items-center justify-center gap-3 sm:gap-5 leading-none">
+        <span class="font-['Space_Grotesk'] font-extrabold text-[3.35rem] sm:text-[5.5rem] md:text-[6.5rem] tracking-tight leading-[0.95] text-white">
+          THE
+        </span>
+
+        <div class="inline-flex items-center gap-2.5 pl-2 pr-4 py-1.5 sm:py-2 rounded-full border-[1.5px] border-white/75 bg-[#0044CC]/80 shadow-[0_4px_14px_rgba(0,0,0,0.12)]">
+          <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#A3FF00] text-[#0B1220] border-[1.5px] border-[#0B1220] inline-flex items-center justify-center font-extrabold text-[10px] sm:text-[11px] tracking-tight">
+            BPH
+          </span>
+          <span class="text-xs sm:text-sm font-bold text-white tracking-tight">
+            managed by the team
+          </span>
+        </div>
+      </div>
+
+      <div class="mt-2 sm:mt-3 inline-flex items-center justify-center gap-2 sm:gap-4 leading-none">
+        <svg class="w-9 h-9 sm:w-12 sm:h-12 text-[#A3FF00] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 10 20 15 15 20" />
+          <path d="M4 4v7a4 4 0 0 0 4 4h12" />
+        </svg>
+        <span class="font-['Space_Grotesk'] font-extrabold text-[3.1rem] sm:text-[5.5rem] md:text-[6.5rem] tracking-tight leading-[0.95] text-white">
+          HANDLING
+        </span>
+      </div>
+
+      <div class="mt-8 sm:mt-10">
+        <a
+          href="/sharing"
+          class="w-24 h-24 sm:w-[104px] sm:h-[104px] rounded-full bg-[#A3FF00] hover:bg-[#b5ff33] text-[#0B1220] border-2 border-[#0B1220] shadow-[0_5px_0_#0B1220] hover:-translate-y-0.5 active:translate-y-0.5 transition inline-flex flex-col items-center justify-center gap-0.5"
+        >
+          <span class="font-extrabold text-[11px] sm:text-xs tracking-wider uppercase">SHARING</span>
+          <span class="font-extrabold text-sm leading-none">↗</span>
+        </a>
       </div>
     </div>
-
-    <h1 style="margin:0.35rem 0 0.75rem; font-size:clamp(1.85rem, 4vw, 2.85rem); line-height:1.18;">
-      <span class="hero-highlight">Biotechnology in Euphoria and Solidarity</span>
-    </h1>
-
-    <p style="color:#cbd5e1; max-width:68ch; font-size:1.02rem; margin-bottom:1.5rem;">
-      Ruang kolaborasi digital resmi <strong>{studentCount ?? 38} Mahasiswa Bioteknologi Angkatan 2026</strong> UIN Siber Syekh Nurjati Cirebon.
-      Akses Bank Materi 14 pertemuan, kanal aspirasi anonim Voice, Bioference, Trade-off MK, serta transparansi kas &amp; administrasi angkatan.
-    </p>
-
-    <div style="display:flex; flex-wrap:wrap; gap:0.75rem;">
-      {profile ? (
-        <a href="/dashboard" class="btn btn-primary">Masuk ke Dashboard &amp; Feed Sosial</a>
-      ) : (
-        <>
-          <a href="/login?mode=student" class="btn btn-primary">Login Mahasiswa Angkatan</a>
-          <a href="/login?mode=bph" class="btn btn-warm">Login BPH / Pengurus</a>
-        </>
-      )}
-      <a href="/akademik" class="btn btn-secondary">Jelajahi Akademik</a>
-      <a href="/bioference" class="btn btn-secondary">Info Bioference</a>
-    </div>
   </section>
 
-  <!-- Quick Access Cards -->
-  <section class="grid grid-4" style="margin-bottom:2rem;">
-    <a href="/voice/ruas" class="card card-hover voice-guard-link" data-target="/voice/ruas" style="color:inherit;">
-      <span class="badge badge-pink">Voice Anonim</span>
-      <h3 style="margin:0.5rem 0 0.25rem; font-size:1.05rem;">Ruas, Menfess &amp; Sharing</h3>
-      <p style="margin:0; font-size:0.85rem; color:var(--muted);">Sampaikan aspirasi, kirim menfess berlagu, atau berbagi cerita.</p>
-    </a>
-    <a href="/akademik" class="card card-hover" style="color:inherit;">
-      <span class="badge badge-cyan">14 Pertemuan</span>
-      <h3 style="margin:0.5rem 0 0.25rem; font-size:1.05rem;">Folder Semester &amp; MK</h3>
-      <p style="margin:0; font-size:0.85rem; color:var(--muted);">Bank Materi, Bank Soal, Tugas PJMK, dan Study Group.</p>
-    </a>
-    <a href="/bioference" class="card card-hover" style="color:inherit;">
-      <span class="badge badge-violet">Rilis Feb 2027</span>
-      <h3 style="margin:0.5rem 0 0.25rem; font-size:1.05rem;">Bioference Class</h3>
-      <p style="margin:0; font-size:0.85rem; color:var(--muted);">Reservasi ruang video conference kelas daring oleh PJMK.</p>
-    </a>
-    <a href="/tradeoff-mk" class="card card-hover" style="color:inherit;">
-      <span class="badge badge-amber">Peer Study</span>
-      <h3 style="margin:0.5rem 0 0.25rem; font-size:1.05rem;">Trade-off MK &amp; CPMK</h3>
-      <p style="margin:0; font-size:0.85rem; color:var(--muted);">Tukar kemampuan mata kuliah &amp; rekomendasi Koor Akademik.</p>
-    </a>
-  </section>
-
-  <!-- Top 6 Postingan / Artikel Terbaru (Terbitan PDD & Pengurus) -->
-  <section>
-    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; margin-bottom:1rem;">
+  <section class="bg-white text-[#0B1220] rounded-t-[2.25rem] sm:rounded-t-[2.75rem] -mt-4 pt-10 sm:pt-14 pb-20 px-4 sm:px-8 shadow-[0_-8px_30px_rgba(0,0,0,0.12)]">
+    <div class="max-w-7xl mx-auto">
       <div>
-        <span class="badge">Publikasi PDD &amp; Pengurus</span>
-        <h2 style="margin:0.25rem 0 0; font-size:1.4rem;">Top 6 Postingan Terbaru</h2>
-      </div>
-      {profile && (
-        <a href="/admin#pdd-editor" class="btn btn-secondary">+ Tulis Artikel (PDD)</a>
-      )}
-    </div>
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <span class="inline-block px-3 py-1 rounded-full bg-[#3EE07F] text-[#0B1220] border-[1.5px] border-[#0B1220] font-extrabold text-[10px] sm:text-[11px] tracking-wider uppercase">
+              AGENDA ANGKATAN
+            </span>
+            <h2 class="mt-2.5 font-['Space_Grotesk'] font-extrabold text-2xl sm:text-3xl tracking-tight text-[#0B1220]">
+              Dashboard Info Kegiatan
+            </h2>
+          </div>
 
-    {(topArticles ?? []).length === 0 ? (
-      <div class="card" style="text-align:center; padding:2.2rem;">
-        <p style="color:var(--muted); margin:0 0 0.75rem;">
-          Belum ada artikel terbit dari tim PDD. Artikel terbaru yang dipublikasikan PDD akan otomatis muncul di Top 6 Homepage ini dan memicu notifikasi ke seluruh akun.
-        </p>
-        <a href="/login?mode=bph" class="btn btn-primary">Login PDD untuk Terbitkan Artikel</a>
-      </div>
-    ) : (
-      <div class="grid grid-3">
-        {(topArticles ?? []).map((art: any) => (
-          <article class="card card-hover" style="display:flex; flex-direction:column; justify-content:space-between;">
-            <div>
-              {art.cover_url && (
-                <img src={art.cover_url} alt={art.title} style="width:100%; height:160px; object-fit:cover; border-radius:11px; margin-bottom:0.75rem;" />
-              )}
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">
-                <span class="badge badge-violet">{art.category}</span>
-                <small style="color:var(--muted);">{new Date(art.published_at).toLocaleDateString('id-ID')}</small>
+          <a
+            href="/kas"
+            class="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-[#A3FF00] text-[#0B1220] border-[1.5px] border-[#0B1220] font-extrabold text-xs transition shadow-[2px_2px_0_#0B1220]"
+          >
+            <span>Administrasi & Kas</span>
+            <span>→</span>
+          </a>
+        </div>
+
+        <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
+          {agendas.map((item) => (
+            <article class="neo-card p-6 flex flex-col justify-between">
+              <div>
+                <span class="inline-block px-3 py-1 rounded-full bg-[#EEF2FF] text-[#0B1220] border border-[#0B1220] font-extrabold text-[10px] tracking-wide uppercase">
+                  {item.date_label}
+                </span>
+
+                <h3 class="mt-4 font-extrabold text-lg sm:text-[19px] leading-snug text-[#0B1220]">
+                  {item.title}
+                </h3>
+
+                <p class="mt-2.5 text-xs font-bold text-[#0044CC] flex items-start gap-1.5">
+                  <span aria-hidden="true">📍</span>
+                  <span>{item.location}</span>
+                </p>
+
+                <p class="mt-3 text-xs sm:text-[13px] leading-relaxed text-slate-600">
+                  {item.description}
+                </p>
               </div>
-              <h3 style="margin:0.55rem 0 0.35rem; font-size:1.08rem;">{art.title}</h3>
-              <p style="color:var(--muted); font-size:0.88rem; margin:0 0 0.85rem;">{art.excerpt}</p>
-            </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; border-top:1px solid var(--border); padding-top:0.65rem;">
-              <small style="color:var(--muted);">Oleh {art.profiles?.full_name ?? 'Tim PDD'}</small>
-              {art.attachment_pdf_url && (
-                <a href={art.attachment_pdf_url} target="_blank" rel="noopener noreferrer" class="badge badge-pink">
-                  Unduh PDF
-                </a>
-              )}
-            </div>
-          </article>
-        ))}
+            </article>
+          ))}
+        </div>
       </div>
-    )}
+
+      <div class="mt-14 sm:mt-16">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <span class="inline-block px-3 py-1 rounded-full bg-[#A3FF00] text-[#0B1220] border-[1.5px] border-[#0B1220] font-extrabold text-[10px] sm:text-[11px] tracking-wider uppercase">
+              PUBLIKASI PDD & AKADEMIK
+            </span>
+            <h2 class="mt-2.5 font-['Space_Grotesk'] font-extrabold text-2xl sm:text-3xl tracking-tight text-[#0B1220]">
+              3 Postingan & Artikel Teratas
+            </h2>
+          </div>
+
+          <a
+            href="/progress"
+            class="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-[#A3FF00] text-[#0B1220] border-[1.5px] border-[#0B1220] font-extrabold text-xs transition shadow-[2px_2px_0_#0B1220]"
+          >
+            <span>Cek Progress Tiket</span>
+            <span>→</span>
+          </a>
+        </div>
+
+        <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
+          {posts.map((post) => (
+            <article class="neo-card p-6 flex flex-col justify-between">
+              <div>
+                <span class="inline-block px-3 py-1 rounded-full bg-[#A3FF00] text-[#0B1220] border border-[#0B1220] font-extrabold text-[10px] tracking-wider uppercase">
+                  {post.category}
+                </span>
+
+                <h3 class="mt-4 font-extrabold text-lg sm:text-[19px] leading-snug text-[#0B1220]">
+                  {post.title}
+                </h3>
+
+                <p class="mt-3 text-xs sm:text-[13px] leading-relaxed text-slate-600">
+                  {post.excerpt}
+                </p>
+              </div>
+
+              <div class="mt-6 pt-3 flex items-center justify-between">
+                <span class="text-xs font-extrabold text-[#0044CC]">
+                  {post.date_label}
+                </span>
+
+                <a
+                  href={post.url}
+                  class="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-[#3EE07F] hover:bg-[#2fd170] text-[#0B1220] border-[1.5px] border-[#0B1220] font-extrabold text-xs shadow-[2px_2px_0_#0B1220] transition"
+                >
+                  <span>Buka</span>
+                  <span>→</span>
+                </a>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </div>
   </section>
 </BaseLayout>
