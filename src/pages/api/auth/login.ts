@@ -46,7 +46,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
   });
 
   if (error || !data.session || !data.user) {
-    return redirect(`/login?mode=${loginMode}&error=${encodeURIComponent('Autentikasi gagal. Periksa NIM/Email dan kata sandi.')}`);
+    return redirect(`/login?mode=${loginMode}&error=${encodeURIComponent(error?.message || 'Session kosong dari Supabase')}`);
   }
 
   const cookieOptions = {
