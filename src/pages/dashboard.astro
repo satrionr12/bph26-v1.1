@@ -10,6 +10,14 @@ if (!user || !profile) {
 }
 
 const admin = createSupabaseAdminClient();
+const roles: string[] = Array.isArray(profile.roles) ? profile.roles.map((r: string) => r.toLowerCase()) : [];
+const isKetua = roles.some((r) => r.includes('ketua') || r === 'admin');
+const canOpenLayanan = roles.some((r) =>
+  ['kosma_a', 'kosma_b', 'humas', 'humas_internal', 'humas_eksternal', 'ketua_angkatan', 'admin'].includes(r)
+);
+
+let statusMsg = Astro.url.searchParams.get('msg') || '';
+let errorMsg = Astro.url.searchParams.get('err') || '';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -20,101 +28,133 @@ if (Astro.request.method === 'POST') {
     const content = String(form.get('content') || '').trim();
     const category = String(form.get('category') || 'DISKUSI').trim().toUpperCase();
 
-    if (title && content) {
-      await admin.from('posts').insert({
-        title,
-        content,
-        excerpt: content.slice(0, 160),
-        category,
-        author_id: profile.id,
-        author_name: profile.full_name,
-        author_username: profile.username || profile.nim,
-        author_role: Array.isArray(profile.roles) ? profile.roles[0] : 'Member'
-      });
+    if (!title || !content) {
+      return Astro.redirect('/dashboard?err=' + encodeURIComponent('Judul dan deskripsi postingan wajib diisi.'));
     }
-  } else if (action === 'add_comment') {
+
+    const { error } = await admin.from('posts').insert({
+      title,
+      content,
+      category,
+      author_id: profile.id,
+      author_name: profile.full_name,
+      author_username: profile.username || profile.nim,
+      author_role: Array.isArray(profile.roles) && profile.roles[0] ? profile.roles[0] : 'Member'
+    });
+
+    if (error) {
+      return Astro.redirect('/dashboard?err=' + encodeURIComponent('Gagal menyimpan postingan: ' + error.message));
+    }
+    return Astro.redirect('/dashboard?msg=' + encodeURIComponent('Postingan berhasil dipublikasikan!'));
+  }
+
+  if (action === 'delete_post') {
+    const postId = String(form.get('post_id') || '');
+    if (postId) {
+      const { data: targetPost } = await admin.from('posts').select('author_id').eq('id', postId).maybeSingle();
+      if (targetPost && (String(targetPost.author_id) === String(profile.id) || isKetua)) {
+        await admin.from('posts').delete().eq('id', postId);
+        return Astro.redirect('/dashboard?msg=' + encodeURIComponent('Postingan telah dihapus.'));
+      }
+    }
+  }
+
+  if (action === 'add_comment') {
     const postId = String(form.get('post_id') || '');
     const body = String(form.get('comment_body') || '').trim();
     if (postId && body) {
-      await admin.from('post_comments').insert({
+      const { error } = await admin.from('post_comments').insert({
         post_id: postId,
+        author_id: profile.id,
         author_name: profile.full_name,
         body
       });
+      if (error) {
+        return Astro.redirect('/dashboard?err=' + encodeURIComponent('Gagal mengirim komentar: ' + error.message));
+      }
+      return Astro.redirect('/dashboard?msg=' + encodeURIComponent('Komentar ditambahkan.'));
     }
   }
-  return Astro.redirect('/dashboard');
+
+  if (action === 'delete_comment') {
+    const commentId = String(form.get('comment_id') || '');
+    if (commentId) {
+      const { data: targetComment } = await admin
+        .from('post_comments')
+        .select('author_id')
+        .eq('id', commentId)
+        .maybeSingle();
+      if (targetComment && (String(targetComment.author_id) === String(profile.id) || isKetua)) {
+        await admin.from('post_comments').delete().eq('id', commentId);
+        return Astro.redirect('/dashboard?msg=' + encodeURIComponent('Komentar telah dihapus.'));
+      }
+    }
+  }
 }
 
-const { data: postsData } = await admin
-  .from('posts')
-  .select('*')
-  .order('created_at', { ascending: false })
-  .limit(15);
+const [{ data: postsData, error: fetchPostsErr }, { data: commentsData }] = await Promise.all([
+  admin.from('posts').select('*').order('created_at', { ascending: false }).limit(30),
+  admin.from('post_comments').select('*').order('created_at', { ascending: true })
+]);
 
-const { data: commentsData } = await admin
-  .from('post_comments')
-  .select('*')
-  .order('created_at', { ascending: true });
+const feedPosts = postsData || [];
 
-const roles: string[] = Array.isArray(profile.roles) ? profile.roles.map((r: string) => r.toLowerCase()) : [];
-const canOpenLayanan = roles.some((r) => ['kosma_a', 'kosma_b', 'humas', 'humas_internal', 'humas_eksternal', 'ketua_angkatan', 'admin'].includes(r));
-
-const fallbackFeed = [
-  {
-    id: 'sample-1',
-    author_name: "Dea Putri Sa'diah",
-    author_username: 'mahasiswa23',
-    author_role: 'Kosma A',
-    category: 'CAMPAIGN PEER LEARNING',
-    title: 'Trade-Off Skill: Bahasa Inggris ↔ PPTQ (Persiapan Evaluasi)',
-    content:
-      'Yang butuh bantuan reading/grammar Bahasa Inggris ayo gabung! Sebagai gantinya aku butuh partner latihan tajwid dan makhraj PPTQ.',
-    likes_count: 18
-  },
-  {
-    id: 'sample-2',
-    author_name: 'Nadia Najwa Khudzaiffah',
-    author_username: 'mahasiswa08',
-    author_role: 'PDD',
-    category: 'DISKUSI',
-    title: 'Catatan Penting Praktikum Biologi Besok Pagi',
-    content:
-      'Jangan lupa bawa jas lab bersih, masker, sarung tangan nitril, dan logbook yang sudah ditandatangani asisten praktikum sebelum masuk ruangan.',
-    likes_count: 27
-  }
-];
-
-const feedPosts = postsData && postsData.length > 0 ? postsData : fallbackFeed;
+function formatTanggal(iso: string) {
+  if (!iso) return 'Baru saja';
+  const d = new Date(iso);
+  return (
+    d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) +
+    ' • ' +
+    d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) +
+    ' WIB'
+  );
+}
 ---
 
 <BaseLayout title="Beranda Mahasiswa — Biophoriast Space" activeNav="dashboard" theme="grid">
-  <section style="max-width:60rem;margin:0 auto;padding:2rem 1.25rem 5rem;">
-    <!-- Header Bar -->
+  <section style="max-width:60rem;margin:0 auto;padding:2rem 1.25rem 5rem;text-align:left;">
+    <!-- Top Header -->
     <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:1.5rem;">
       <div>
         <span class="pill-badge-lime">MAHASISWA • SEM 1</span>
-        <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:2rem;margin:0.5rem 0 0;">
+        <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:2rem;margin:0.5rem 0 0;color:#0B1220;">
           Beranda
         </h1>
       </div>
 
-      <div style="display:flex;flex-wrap:wrap;gap:0.65rem;">
+      <div style="display:flex;flex-wrap:wrap;gap:0.65rem;align-items:center;">
         {canOpenLayanan && (
           <a href="/layanan" class="btn-outline">Layanan & BPH</a>
         )}
         <a href="/akademik" class="btn-outline">Buka Learning Center →</a>
+        <form method="POST" action="/api/auth/logout" style="margin:0;">
+          <button type="submit" class="btn-danger">Keluar</button>
+        </form>
       </div>
     </div>
 
-    <!-- Form Buat Postingan Baru -->
+    {statusMsg && (
+      <div class="grid-card" style="margin-bottom:1.25rem;background:#DCFCE7 !important;padding:1rem 1.25rem;">
+        <p style="margin:0;font-weight:800;font-size:13px;color:#14532D;">✔ {statusMsg}</p>
+      </div>
+    )}
+
+    {(errorMsg || fetchPostsErr) && (
+      <div class="grid-card" style="margin-bottom:1.25rem;background:#FEE2E2 !important;padding:1rem 1.25rem;">
+        <p style="margin:0;font-weight:800;font-size:13px;color:#991B1B;">
+          ⚠ {errorMsg || `Database posts belum siap: ${fetchPostsErr?.message}`}
+        </p>
+      </div>
+    )}
+
+    <!-- Form Buat Postingan -->
     <div class="grid-card">
-      <form method="POST" style="display:flex;flex-direction:column;gap:0.9rem;">
+      <form method="POST" style="display:flex;flex-direction:column;gap:0.95rem;">
         <input type="hidden" name="action" value="create_post" />
 
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;">
           <span class="pill-badge-lime">Postingan Teks</span>
-          <select name="category" class="neo-input" style="max-width:240px;padding:0.4rem 0.85rem;border-radius:9999px;font-weight:700;font-size:12px;">
+          <select name="category" class="neo-input" style="max-width:250px;padding:0.45rem 0.9rem;border-radius:9999px;font-weight:700;font-size:12.5px;">
             <option value="DISKUSI">Kategori: Diskusi Umum</option>
             <option value="CAMPAIGN PEER LEARNING">Campaign Peer Learning</option>
             <option value="INFO PRAKTIKUM">Info Praktikum</option>
@@ -122,7 +162,7 @@ const feedPosts = postsData && postsData.length > 0 ? postsData : fallbackFeed;
         </div>
 
         <div>
-          <label style="display:block;font-weight:800;font-size:12.5px;margin-bottom:0.35rem;">
+          <label style="display:block;font-weight:800;font-size:13px;margin-bottom:0.35rem;">
             Judul Postingan
           </label>
           <input
@@ -135,7 +175,7 @@ const feedPosts = postsData && postsData.length > 0 ? postsData : fallbackFeed;
         </div>
 
         <div>
-          <label style="display:block;font-weight:800;font-size:12.5px;margin-bottom:0.35rem;">
+          <label style="display:block;font-weight:800;font-size:13px;margin-bottom:0.35rem;">
             Deskripsi / Pesan
           </label>
           <textarea
@@ -153,68 +193,108 @@ const feedPosts = postsData && postsData.length > 0 ? postsData : fallbackFeed;
       </form>
     </div>
 
-    <!-- Feed Postingan Angkatan -->
+    <!-- Feed Postingan Nyata dari Supabase -->
     <div style="margin-top:1.75rem;display:flex;flex-direction:column;gap:1.5rem;">
-      {feedPosts.map((post: any) => {
-        const postComments = (commentsData || []).filter((c: any) => String(c.post_id) === String(post.id));
-        return (
-          <article class="grid-card">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
-              <div>
-                <div style="font-weight:800;font-size:14.5px;color:#0B1220;">
-                  {post.author_name || 'Mahasiswa Bioteknologi'}{' '}
-                  <span style="font-weight:500;color:#64748B;">@{post.author_username || 'genesis26'}</span>
-                </div>
-                <div style="font-size:11.5px;font-weight:700;color:#0044CC;margin-top:2px;">
-                  {post.author_role || 'Member'} • Sem 1
-                </div>
-              </div>
-              <span class="pill-badge-yellow">{post.category || 'DISKUSI'}</span>
-            </div>
+      {feedPosts.length === 0 ? (
+        <div class="grid-card" style="text-align:center !important;padding:2.5rem 1.5rem;">
+          <p style="margin:0;font-weight:800;font-size:15px;color:#0B1220;">
+            Belum ada postingan di Beranda Angkatan.
+          </p>
+          <p style="margin:0.4rem 0 0;font-size:13px;color:#64748B;">
+            Jadilah mahasiswa pertama yang membagikan diskusi, catatan praktikum, atau ajakan belajar di atas.
+          </p>
+        </div>
+      ) : (
+        feedPosts.map((post: any) => {
+          const postComments = (commentsData || []).filter((c: any) => String(c.post_id) === String(post.id));
+          const canDeletePost = String(post.author_id) === String(profile.id) || isKetua;
 
-            <h2 style="font-size:1.15rem;font-weight:800;margin:0.9rem 0 0.45rem;color:#0B1220;">
-              {post.title}
-            </h2>
-            <p style="font-size:13.5px;line-height:1.6;color:#334155;margin:0;">
-              {post.content}
-            </p>
-
-            <div style="margin-top:1.1rem;display:flex;flex-wrap:wrap;gap:0.6rem;align-items:center;">
-              <span class="btn-outline" style="cursor:default;">♡ Suka ({post.likes_count ?? 0})</span>
-              <span class="btn-outline" style="cursor:default;">Komentar ({postComments.length})</span>
-              {String(post.category).includes('PEER') && (
-                <a href="/tradeoff-mk" class="btn-mint" style="padding:0.5rem 1rem;font-size:12px;">
-                  Gabung Peer Learning →
-                </a>
-              )}
-            </div>
-
-            {postComments.length > 0 && (
-              <div style="margin-top:1rem;display:flex;flex-direction:column;gap:0.5rem;">
-                {postComments.map((c: any) => (
-                  <div style="padding:0.65rem 0.9rem;border-radius:0.85rem;background:#F8FAFC;border:1px solid #E2E8F0;font-size:12.5px;">
-                    <strong>{c.author_name}:</strong> {c.body}
+          return (
+            <article class="grid-card">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+                <div>
+                  <div style="font-weight:800;font-size:14.5px;color:#0B1220;">
+                    {post.author_name}{' '}
+                    <span style="font-weight:500;color:#64748B;">@{post.author_username || 'genesis26'}</span>
                   </div>
-                ))}
-              </div>
-            )}
+                  <div style="font-size:11.5px;font-weight:700;color:#0044CC;margin-top:2px;">
+                    {post.author_role || 'Member'} • Sem 1 • <span style="color:#475569;">{formatTanggal(post.created_at)}</span>
+                  </div>
+                </div>
 
-            <form method="POST" style="margin-top:0.85rem;display:flex;gap:0.6rem;align-items:center;">
-              <input type="hidden" name="action" value="add_comment" />
-              <input type="hidden" name="post_id" value={post.id} />
-              <input
-                type="text"
-                name="comment_body"
-                placeholder="Tulis komentar..."
-                class="neo-input"
-                style="padding:0.55rem 0.9rem;font-size:13px;"
-                required
-              />
-              <button type="submit" class="btn-mint" style="padding:0.55rem 1.15rem;">Kirim</button>
-            </form>
-          </article>
-        );
-      })}
+                <div style="display:flex;align-items:center;gap:0.5rem;">
+                  <span class="pill-badge-yellow">{post.category || 'DISKUSI'}</span>
+                  {canDeletePost && (
+                    <form method="POST" style="margin:0;">
+                      <input type="hidden" name="action" value="delete_post" />
+                      <input type="hidden" name="post_id" value={post.id} />
+                      <button type="submit" class="btn-danger" title="Hapus Postingan">Hapus</button>
+                    </form>
+                  )}
+                </div>
+              </div>
+
+              <h2 style="font-size:1.15rem;font-weight:800;margin:0.95rem 0 0.45rem;color:#0B1220;">
+                {post.title}
+              </h2>
+              <p style="font-size:13.5px;line-height:1.65;color:#334155;margin:0;white-space:pre-line;">
+                {post.content}
+              </p>
+
+              <div style="margin-top:1.1rem;display:flex;flex-wrap:wrap;gap:0.6rem;align-items:center;">
+                <span class="btn-outline" style="cursor:default;">Komentar ({postComments.length})</span>
+                {String(post.category).includes('PEER') && (
+                  <a href="/tradeoff-mk" class="btn-mint" style="padding:0.5rem 1rem;font-size:12px;">
+                    Gabung Peer Learning →
+                  </a>
+                )}
+              </div>
+
+              {postComments.length > 0 && (
+                <div style="margin-top:1rem;display:flex;flex-direction:column;gap:0.5rem;">
+                  {postComments.map((c: any) => {
+                    const canDeleteComment = String(c.author_id) === String(profile.id) || isKetua;
+                    return (
+                      <div style="padding:0.65rem 0.9rem;border-radius:0.85rem;background:#F8FAFC;border:1px solid #CBD5E1;font-size:12.5px;display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;">
+                        <div>
+                          <strong>{c.author_name}</strong>{' '}
+                          <span style="font-size:11px;color:#64748B;">({formatTanggal(c.created_at)})</span>
+                          <div style="margin-top:2px;color:#1E293B;">{c.body}</div>
+                        </div>
+                        {canDeleteComment && (
+                          <form method="POST" style="margin:0;flex-shrink:0;">
+                            <input type="hidden" name="action" value="delete_comment" />
+                            <input type="hidden" name="comment_id" value={c.id} />
+                            <button type="submit" style="background:none;border:none;color:#DC2626;font-weight:800;font-size:11px;cursor:pointer;">
+                              Hapus
+                            </button>
+                          </form>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <form method="POST" style="margin-top:0.85rem;display:flex;gap:0.6rem;align-items:center;">
+                <input type="hidden" name="action" value="add_comment" />
+                <input type="hidden" name="post_id" value={post.id} />
+                <input
+                  type="text"
+                  name="comment_body"
+                  placeholder="Tulis komentar..."
+                  class="neo-input"
+                  style="padding:0.55rem 0.9rem;font-size:13px;"
+                  required
+                />
+                <button type="submit" class="btn-mint" style="padding:0.55rem 1.15rem;flex-shrink:0;">
+                  Kirim
+                </button>
+              </form>
+            </article>
+          );
+        })
+      )}
     </div>
   </section>
 </BaseLayout>
