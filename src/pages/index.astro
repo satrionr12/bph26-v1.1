@@ -5,248 +5,135 @@ import { createSupabaseServerClient } from '@lib/supabase';
 const supabase = createSupabaseServerClient();
 
 const [agendasRes, postsRes] = await Promise.all([
-  supabase.from('agendas').select('*').order('event_date', { ascending: true }).limit(3),
+  supabase.from('agendas').select('*').order('created_at', { ascending: false }).limit(3),
   supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(3)
 ]);
 
-const defaultAgendas = [
-  {
-    id: 'ag-1',
-    date_label: 'SENIN, 30 NOV 2026 • 08:00 WIB',
-    title: 'Briefing Praktikum Mikrobiologi Dasar & Sterilisasi Lab',
-    location: 'Laboratorium Bioteknologi Terpadu • Kosma A & PJMK Biologi',
-    description:
-      'Wajib membawa jas lab, masker, sarung tangan nitril, dan logbook praktikum yang sudah ditandatangani.'
-  },
-  {
-    id: 'ag-2',
-    date_label: 'RABU, 02 DES 2026 • 19:30 WIB',
-    title: 'Sesi Peer Learning: Bahasa Inggris & Tajwid PPTQ',
-    location: 'Zoom Meeting (Link via Menu Layanan) • Humas & Peer Learning',
-    description:
-      'Diskusi interaktif persiapan evaluasi akhir semester untuk mata kuliah Bahasa Inggris dan PPTQ.'
-  },
-  {
-    id: 'ag-3',
-    date_label: 'JUMAT, 04 DES 2026 • 15:30 WIB',
-    title: 'Evaluasi Kas Bulanan & Aspirasi Angkatan Genesis',
-    location: 'Ruang Kelas 1A Bioteknologi • BPH Kelas 1A',
-    description:
-      'Pemaparan laporan transparansi kas bulanan oleh Bendahara serta pembacaan progres tindak lanjut RUAS.'
-  }
-];
+const agendas = agendasRes.data || [];
+const posts = postsRes.data || [];
 
-const defaultPosts = [
-  {
-    id: 'post-1',
-    category: 'AKADEMIK',
-    title: 'Panduan Praktikum Dasar Mikrobiologi & Teknik Aseptik Laboratorium',
-    excerpt:
-      'Ringkasan prosedur sterilisasi autoklaf, pembuatan media NA/PDA, serta teknik inokulasi cawan petri agar bebas kontaminasi silang.',
-    date_label: '26 Nov 2026',
-    url: '/akademik'
-  },
-  {
-    id: 'post-2',
-    category: 'PEER LEARNING',
-    title: 'Open Recruitment Peer Learning: Tukar Skill Bahasa Inggris & PPTQ',
-    excerpt:
-      'Program kolaborasi belajar antar mahasiswa angkatan dengan kuota maksimal peserta per ruang diskusi Zoom terjadwal.',
-    date_label: '24 Nov 2026',
-    url: '/tradeoff-mk'
-  },
-  {
-    id: 'post-3',
-    category: 'PROGRESS',
-    title: 'Rekap Aspirasi RUAS Bulan November & Tindak Lanjut Fasilitas Kelas',
-    excerpt:
-      'Laporan transparansi penyampaian aspirasi mahasiswa terkait jadwal praktikum, modul digital, dan ruang diskusi angkatan.',
-    date_label: '21 Nov 2026',
-    url: '/voice/ruas'
-  }
-];
-
-const agendas =
-  agendasRes.data && agendasRes.data.length > 0
-    ? agendasRes.data.map((item: any) => ({
-        id: item.id,
-        date_label: item.date_label || item.schedule_text || 'AGENDA TERJADWAL',
-        title: item.title,
-        location: item.location || 'Kampus UIN Siber Syekh Nurjati Cirebon',
-        description: item.description || item.summary || ''
-      }))
-    : defaultAgendas;
-
-const posts =
-  postsRes.data && postsRes.data.length > 0
-    ? postsRes.data.map((p: any) => ({
-        id: p.id,
-        category: (p.category || 'PUBLIKASI').toUpperCase(),
-        title: p.title,
-        excerpt: p.excerpt || p.summary || (p.content ? String(p.content).slice(0, 145) + '...' : ''),
-        date_label: p.created_at
-          ? new Date(p.created_at).toLocaleDateString('id-ID', {
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric'
-            })
-          : 'Terbaru',
-        url: p.slug ? `/posts/${p.slug}` : '/learning'
-      }))
-    : defaultPosts;
+function formatDate(iso: string) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+}
 ---
 
-<BaseLayout title="BIOPHORIAST SPACE — #GASS THE HANDLING" activeNav="home">
-  <section class="relative bg-[#0044CC] text-white pt-10 pb-16 sm:pt-14 sm:pb-20 px-4 overflow-hidden">
-    <div class="max-w-4xl mx-auto flex flex-col items-center text-center select-none">
-      <div class="inline-flex items-center justify-center gap-2 sm:gap-4 leading-none">
-        <h1 class="font-['Space_Grotesk'] font-extrabold text-[3.35rem] sm:text-[5.5rem] md:text-[6.5rem] tracking-tight leading-[0.95]">
-          <span class="text-[#A3FF00]">#</span><span class="text-white">GASS</span>
-        </h1>
-        <svg class="w-9 h-9 sm:w-12 sm:h-12 text-[#A3FF00] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<BaseLayout title="BIOPHORIAST SPACE — #GASS THE HANDLING" activeNav="home" theme="cobalt">
+  <section>
+    <div>
+      <!-- Baris 1: #GASS + Loop -->
+      <div>
+        <h1><span>#</span><span>GASS</span></h1>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
           <path d="M21 3v5h-5" />
         </svg>
       </div>
 
-      <div class="mt-2 sm:mt-3 inline-flex flex-wrap items-center justify-center gap-3 sm:gap-5 leading-none">
-        <span class="font-['Space_Grotesk'] font-extrabold text-[3.35rem] sm:text-[5.5rem] md:text-[6.5rem] tracking-tight leading-[0.95] text-white">
-          THE
-        </span>
-
-        <div class="inline-flex items-center gap-2.5 pl-2 pr-4 py-1.5 sm:py-2 rounded-full border-[1.5px] border-white/75 bg-[#0044CC]/80 shadow-[0_4px_14px_rgba(0,0,0,0.12)]">
-          <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#A3FF00] text-[#0B1220] border-[1.5px] border-[#0B1220] inline-flex items-center justify-center font-extrabold text-[10px] sm:text-[11px] tracking-tight">
-            BPH
-          </span>
-          <span class="text-xs sm:text-sm font-bold text-white tracking-tight">
-            managed by the team
-          </span>
+      <!-- Baris 2: THE + [BPH managed by the team] -->
+      <div>
+        <span>THE</span>
+        <div>
+          <span>BPH</span>
+          <span>managed by the team</span>
         </div>
       </div>
 
-      <div class="mt-2 sm:mt-3 inline-flex items-center justify-center gap-2 sm:gap-4 leading-none">
-        <svg class="w-9 h-9 sm:w-12 sm:h-12 text-[#A3FF00] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <!-- Baris 3: Panah Siku + HANDLING + Lingkaran SHARING ↗ -->
+      <div style="display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1rem;margin-top:0.5rem;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="15 10 20 15 15 20" />
           <path d="M4 4v7a4 4 0 0 0 4 4h12" />
         </svg>
-        <span class="font-['Space_Grotesk'] font-extrabold text-[3.1rem] sm:text-[5.5rem] md:text-[6.5rem] tracking-tight leading-[0.95] text-white">
-          HANDLING
-        </span>
-      </div>
-
-      <div class="mt-8 sm:mt-10">
+        <span>HANDLING</span>
         <a
           href="/voice/sharing"
-          class="w-24 h-24 sm:w-[104px] sm:h-[104px] rounded-full bg-[#A3FF00] hover:bg-[#b5ff33] text-[#0B1220] border-2 border-[#0B1220] shadow-[0_5px_0_#0B1220] hover:-translate-y-0.5 active:translate-y-0.5 transition inline-flex flex-col items-center justify-center gap-0.5"
+          style="width:94px;height:94px;border-radius:9999px;background:#A3FF00;color:#0B1220;border:2px solid #0B1220;box-shadow:0 4px 0 #0B1220;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:800;font-size:11px;letter-spacing:0.05em;"
         >
-          <span class="font-extrabold text-[11px] sm:text-xs tracking-wider uppercase">SHARING</span>
-          <span class="font-extrabold text-sm leading-none">↗</span>
+          <span>SHARING</span>
+          <span>↗</span>
         </a>
       </div>
     </div>
   </section>
 
-  <section class="bg-white text-[#0B1220] rounded-t-[2.25rem] sm:rounded-t-[2.75rem] -mt-4 pt-10 sm:pt-14 pb-20 px-4 sm:px-8 shadow-[0_-8px_30px_rgba(0,0,0,0.12)]">
-    <div class="max-w-7xl mx-auto">
+  <section>
+    <div>
+      <!-- Agenda Angkatan -->
       <div>
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
           <div>
-            <span class="inline-block px-3 py-1 rounded-full bg-[#3EE07F] text-[#0B1220] border-[1.5px] border-[#0B1220] font-extrabold text-[10px] sm:text-[11px] tracking-wider uppercase">
-              AGENDA ANGKATAN
-            </span>
-            <h2 class="mt-2.5 font-['Space_Grotesk'] font-extrabold text-2xl sm:text-3xl tracking-tight text-[#0B1220]">
-              Dashboard Info Kegiatan
-            </h2>
+            <span>AGENDA ANGKATAN</span>
+            <h2>Dashboard Info Kegiatan</h2>
           </div>
-
-          <a
-            href="/kas"
-            class="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-[#A3FF00] text-[#0B1220] border-[1.5px] border-[#0B1220] font-extrabold text-xs transition shadow-[2px_2px_0_#0B1220]"
-          >
+          <a href="/kas">
             <span>Administrasi & Kas</span>
             <span>→</span>
           </a>
         </div>
 
-        <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
-          {agendas.map((item) => (
-            <article class="neo-card p-6 flex flex-col justify-between">
-              <div>
-                <span class="inline-block px-3 py-1 rounded-full bg-[#EEF2FF] text-[#0B1220] border border-[#0B1220] font-extrabold text-[10px] tracking-wide uppercase">
-                  {item.date_label}
-                </span>
-
-                <h3 class="mt-4 font-extrabold text-lg sm:text-[19px] leading-snug text-[#0B1220]">
-                  {item.title}
-                </h3>
-
-                <p class="mt-2.5 text-xs font-bold text-[#0044CC] flex items-start gap-1.5">
-                  <span aria-hidden="true">📍</span>
-                  <span>{item.location}</span>
-                </p>
-
-                <p class="mt-3 text-xs sm:text-[13px] leading-relaxed text-slate-600">
-                  {item.description}
-                </p>
-              </div>
-            </article>
-          ))}
-        </div>
+        {agendas.length === 0 ? (
+          <div class="neo-card" style="margin-top:1.5rem;padding:2rem;text-align:center;">
+            <p style="margin:0;font-weight:800;color:#0B1220;">Belum ada agenda kegiatan terjadwal.</p>
+            <p style="margin:0.35rem 0 0;font-size:13px;color:#64748B;">Agenda resmi dari pengurus BPH akan tampil otomatis di sini.</p>
+          </div>
+        ) : (
+          <div class="grid">
+            {agendas.map((item: any) => (
+              <article class="neo-card">
+                <div>
+                  <span>{item.date_label || item.schedule_text || formatDate(item.created_at)}</span>
+                  <h3>{item.title}</h3>
+                  {item.location && <p style="color:#0044CC;font-weight:700;font-size:12px;">📍 {item.location}</p>}
+                  <p>{item.description || item.summary || ''}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div class="mt-14 sm:mt-16">
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <!-- Postingan Terbaru -->
+      <div>
+        <div>
           <div>
-            <span class="inline-block px-3 py-1 rounded-full bg-[#A3FF00] text-[#0B1220] border-[1.5px] border-[#0B1220] font-extrabold text-[10px] sm:text-[11px] tracking-wider uppercase">
-              PUBLIKASI PDD & AKADEMIK
-            </span>
-            <h2 class="mt-2.5 font-['Space_Grotesk'] font-extrabold text-2xl sm:text-3xl tracking-tight text-[#0B1220]">
-              3 Postingan & Artikel Teratas
-            </h2>
+            <span>AKTIVITAS ANGKATAN</span>
+            <h2>3 Postingan Terbaru</h2>
           </div>
-
-          <a
-            href="/voice/ruas"
-            class="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-[#A3FF00] text-[#0B1220] border-[1.5px] border-[#0B1220] font-extrabold text-xs transition shadow-[2px_2px_0_#0B1220]"
-          >
+          <a href="/progress">
             <span>Cek Progress Tiket</span>
             <span>→</span>
           </a>
         </div>
 
-        <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
-          {posts.map((post) => (
-            <article class="neo-card p-6 flex flex-col justify-between">
-              <div>
-                <span class="inline-block px-3 py-1 rounded-full bg-[#A3FF00] text-[#0B1220] border border-[#0B1220] font-extrabold text-[10px] tracking-wider uppercase">
-                  {post.category}
-                </span>
-
-                <h3 class="mt-4 font-extrabold text-lg sm:text-[19px] leading-snug text-[#0B1220]">
-                  {post.title}
-                </h3>
-
-                <p class="mt-3 text-xs sm:text-[13px] leading-relaxed text-slate-600">
-                  {post.excerpt}
-                </p>
-              </div>
-
-              <div class="mt-6 pt-3 flex items-center justify-between">
-                <span class="text-xs font-extrabold text-[#0044CC]">
-                  {post.date_label}
-                </span>
-
-                <a
-                  href={post.url}
-                  class="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-[#3EE07F] hover:bg-[#2fd170] text-[#0B1220] border-[1.5px] border-[#0B1220] font-extrabold text-xs shadow-[2px_2px_0_#0B1220] transition"
-                >
-                  <span>Buka</span>
-                  <span>→</span>
-                </a>
-              </div>
-            </article>
-          ))}
-        </div>
+        {posts.length === 0 ? (
+          <div class="neo-card" style="margin-top:1.5rem;padding:2rem;text-align:center;">
+            <p style="margin:0;font-weight:800;color:#0B1220;">Belum ada postingan terbaru.</p>
+            <p style="margin:0.35rem 0 0;font-size:13px;color:#64748B;">Masuk ke Beranda mahasiswa untuk mulai membagikan informasi kuliah.</p>
+          </div>
+        ) : (
+          <div class="grid">
+            {posts.map((post: any) => (
+              <article class="neo-card">
+                <div>
+                  <span>{post.author_role || 'MAHASISWA'}</span>
+                  <h3>{post.author_name || 'Mahasiswa Bioteknologi'}</h3>
+                  <p style="white-space:pre-line;">
+                    {String(post.content || '').slice(0, 160)}
+                    {String(post.content || '').length > 160 ? '...' : ''}
+                  </p>
+                </div>
+                <div>
+                  <span>{formatDate(post.created_at)}</span>
+                  <a href="/dashboard">
+                    <span>Buka</span>
+                    <span>→</span>
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   </section>

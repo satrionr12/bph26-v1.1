@@ -4,7 +4,7 @@ import { getAuthenticatedSession } from "@lib/auth";
 
 interface Props {
   title?: string;
-  activeNav?: 'home' | 'voice' | 'akademik' | 'progress' | 'login' | 'dashboard' | 'layanan';
+  activeNav?: 'home' | 'ruas' | 'menfess' | 'sharing' | 'akademik' | 'progress' | 'login' | 'dashboard' | 'admin' | 'profile';
   theme?: 'cobalt' | 'grid';
 }
 
@@ -15,8 +15,10 @@ const {
 } = Astro.props;
 
 const { user, profile } = await getAuthenticatedSession(Astro.cookies);
-const roles: string[] = Array.isArray(profile?.roles) ? profile.roles.map((r: string) => r.toLowerCase()) : [];
-const canViewInbox = roles.some((r) => ['kosma_a', 'kosma_b', 'humas', 'humas_internal', 'humas_eksternal', 'ketua_angkatan', 'admin'].includes(r));
+const rawRoles: string[] = Array.isArray(profile?.roles) ? profile.roles : [];
+const nonMemberRoles = rawRoles.filter((r) => r.toLowerCase().trim() !== 'member');
+const badgeLabel = !user ? 'SPACE' : nonMemberRoles.length > 0 ? nonMemberRoles[0].toUpperCase() : 'MEMBER';
+const isBphOrPjmk = nonMemberRoles.length > 0;
 ---
 
 <!doctype html>
@@ -34,12 +36,22 @@ const canViewInbox = roles.some((r) => ['kosma_a', 'kosma_b', 'humas', 'humas_in
   </head>
   <body class={theme === 'grid' ? 'page-grid' : 'theme-cobalt'}>
     <header class="sticky">
-      <div>
-        <div>
-          <a href="/" class="group">
-            <span>BIOPHORIAST</span>
-            <span>{user ? (profile?.roles?.[0]?.toUpperCase() || 'MEMBER') : 'SPACE'}</span>
-          </a>
+      <div style="max-width:82rem;margin:0 auto;padding:0.9rem 1.5rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.85rem;">
+        <!-- Brand + Role Badge -->
+        <a href="/" class="group">
+          <span>BIOPHORIAST</span>
+          <span>{badgeLabel}</span>
+        </a>
+
+        <!-- Right Capsule Nav + Menu Button -->
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.65rem;">
+          <nav class="nav-pill-group" aria-label="Navigasi Utama">
+            <a href="/" class={`nav-pill-item ${activeNav === 'home' ? 'is-active' : ''}`}>Home</a>
+            <a href="/voice/ruas" class={`nav-pill-item ${activeNav === 'ruas' ? 'is-active' : ''}`}>Ruas</a>
+            <a href="/voice/menfess" class={`nav-pill-item ${activeNav === 'menfess' ? 'is-active' : ''}`}>Menfess</a>
+            <a href="/voice/sharing" class={`nav-pill-item ${activeNav === 'sharing' ? 'is-active' : ''}`}>Sharing</a>
+            <a href="/akademik" class={`nav-pill-item ${activeNav === 'akademik' ? 'is-active' : ''}`}>Learning Center</a>
+          </nav>
 
           <button id="open-drawer-btn" type="button" aria-label="Buka Menu Lengkap">
             <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -48,60 +60,6 @@ const canViewInbox = roles.some((r) => ['kosma_a', 'kosma_b', 'humas', 'humas_in
             <span>Menu</span>
           </button>
         </div>
-
-        <nav aria-label="Navigasi Utama">
-          <a href="/" class={activeNav === 'home' ? 'nav-active' : ''}>Home</a>
-
-          <div class="relative">
-            <button type="button" class={activeNav === 'voice' ? 'nav-active' : ''}>
-              <span>Voice</span>
-              <span style="font-size:10px">▼</span>
-            </button>
-            <div>
-              <a href="/voice/ruas">
-                <div>Ruas</div>
-                <div>Ruang Aspirasi Angkatan</div>
-              </a>
-              <a href="/voice/menfess">
-                <div>Menfess</div>
-                <div>Mention & Confess</div>
-              </a>
-              <a href="/voice/sharing">
-                <div>Sharing</div>
-                <div>From Sharing to Handling</div>
-              </a>
-            </div>
-          </div>
-
-          <div class="relative">
-            <button type="button" class={activeNav === 'akademik' ? 'nav-active' : ''}>
-              <span>Akademik</span>
-              <span style="font-size:10px">▼</span>
-            </button>
-            <div>
-              <a href="/akademik">
-                <div>Learning Center</div>
-                <div>Materi, Latihan Soal & CPMK</div>
-              </a>
-              <a href="/tradeoff-mk">
-                <div>Trade-Off MK</div>
-                <div>Tukar Skill & Peer Learning</div>
-              </a>
-            </div>
-          </div>
-
-          <a href="/progress" class={activeNav === 'progress' ? 'nav-active' : ''}>Progress</a>
-
-          {canViewInbox && (
-            <a href="/layanan" class={activeNav === 'layanan' ? 'nav-active' : ''}>Layanan & BPH</a>
-          )}
-
-          {user ? (
-            <a href="/dashboard" class={activeNav === 'dashboard' ? 'nav-active' : ''}>Beranda</a>
-          ) : (
-            <a href="/login" class={activeNav === 'login' ? 'nav-active' : ''}>Masuk</a>
-          )}
-        </nav>
       </div>
     </header>
 
@@ -119,11 +77,11 @@ const canViewInbox = roles.some((r) => ['kosma_a', 'kosma_b', 'humas', 'humas_in
           <div class="space-y-2.5">
             <a href="/">
               <div>Home</div>
-              <div>Dashboard kegiatan & 3 postingan teratas</div>
+              <div>Halaman utama & info kegiatan angkatan</div>
             </a>
             <a href="/voice/ruas">
               <div>Ruas</div>
-              <div>Ruang Aspirasi</div>
+              <div>Ruang Aspirasi Angkatan</div>
             </a>
             <a href="/voice/menfess">
               <div>Menfess</div>
@@ -139,23 +97,33 @@ const canViewInbox = roles.some((r) => ['kosma_a', 'kosma_b', 'humas', 'humas_in
             </a>
             <a href="/akademik">
               <div>Learning Center</div>
-              <div>Materi, Latihan Soal & CPMK</div>
+              <div>Folder Mata Kuliah & 14 Pertemuan</div>
             </a>
-            {canViewInbox && (
-              <a href="/layanan">
-                <div>Layanan & Panel BPH</div>
-                <div>Kotak masuk aspirasi & tindak lanjut</div>
-              </a>
-            )}
+            <a href="/tradeoff-mk">
+              <div>Trade-Off MK</div>
+              <div>Tukar skill & peer learning</div>
+            </a>
             {user ? (
-              <a href="/dashboard">
-                <div>Beranda Mahasiswa</div>
-                <div>Masuk sebagai {profile?.full_name || user.email}</div>
-              </a>
+              <>
+                <a href="/dashboard">
+                  <div>Beranda Mahasiswa</div>
+                  <div>Feed diskusi & pengumuman angkatan</div>
+                </a>
+                {isBphOrPjmk && (
+                  <a href="/admin">
+                    <div>Panel Kerja BPH ({badgeLabel})</div>
+                    <div>Akses ruang kerja sesuai divisi jabatan</div>
+                  </a>
+                )}
+                <a href="/profile">
+                  <div>Profil & Akun</div>
+                  <div>{profile?.full_name || user.email} ({profile?.nim || 'Mahasiswa'})</div>
+                </a>
+              </>
             ) : (
               <a href="/login">
                 <div>Masuk</div>
-                <div>Login akun mahasiswa angkatan</div>
+                <div>Login akun mahasiswa & pengurus BPH</div>
               </a>
             )}
           </div>

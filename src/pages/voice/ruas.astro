@@ -1,74 +1,145 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
-import { getAuthenticatedSession, getPermissions } from '@lib/auth';
 import { createSupabaseAdminClient } from '@lib/supabase';
-import { dispatchToAppsScript } from '@lib/apps-script';
 
-const { profile } = await getAuthenticatedSession(Astro.cookies);
-const perms = getPermissions(profile);
 const admin = createSupabaseAdminClient();
+let createdKey = '';
+let errMsg = '';
 
-let submitted = false;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const messageBody = String(form.get('message_body') ?? '').trim();
-  if (messageBody) {
-    await admin.from('voice_submissions').insert({
-      channel: 'ruas',
-      message_body: messageBody,
-      submitted_while_logged_in: Boolean(profile),
-      apps_script_synced: true
+  const message = String(form.get('message') || '').trim();
+  const target = String(form.get('target') || 'Umum Angkatan').trim();
+
+  if (!message) {
+    errMsg = 'Tuliskan aspirasi, gagasan, atau kritikmu terlebih dahulu.';
+  } else {
+    const randNum = Math.floor(1000 + Math.random() * 9000);
+    const uniqueKey = `BIO-RUAS-${randNum}`;
+
+    const { error } = await admin.from('tickets').insert({
+      unique_key: uniqueKey,
+      source_type: 'RUAS',
+      category_badge: `RUAS (${target})`,
+      summary: message,
+      status: 'Diterima'
     });
-    await dispatchToAppsScript('VOICE_RUAS', 'Voice_Ruas', { message_body: messageBody });
-    submitted = true;
+
+    if (error) {
+      errMsg = 'Gagal mengirim aspirasi: ' + error.message;
+    } else {
+      createdKey = uniqueKey;
+    }
   }
 }
 
-const { data: rows } = perms.canViewVoiceRuas
-  ? await admin.from('voice_submissions').select('*').eq('channel', 'ruas').order('created_at', { ascending: false })
-  : { data: [] };
+const letterBlocks = [
+  { char: 'B', bg: '#4CE68A', rot: '-8deg' },
+  { char: 'i', bg: '#E9D5FF', rot: '6deg' },
+  { char: 'o', bg: '#FB923C', rot: '-5deg' },
+  { char: 'P', bg: '#38BDF8', rot: '7deg' },
+  { char: 'h', bg: '#FDE047', rot: '-6deg' },
+  { char: 'o', bg: '#A78BFA', rot: '5deg' },
+  { char: 'r', bg: '#4ADE80', rot: '-7deg' },
+  { char: 'I', bg: '#60A5FA', rot: '6deg' },
+  { char: 'a', bg: '#F3E8FF', rot: '-4deg' },
+  { char: 's', bg: '#FEF08A', rot: '8deg' },
+  { char: 't', bg: '#E2E8F0', rot: '-5deg' }
+];
 ---
 
-<BaseLayout title="Voice — Ruas" profile={profile}>
-  <div style="max-width:720px; margin:0 auto;" class="grid">
-    <div class="card">
-      <span class="badge badge-pink">Voice • Ruang Aspirasi (Ruas)</span>
-      <h1 style="margin:0.45rem 0 0.25rem; font-size:1.5rem;">Sampaikan Aspirasi di Ruas</h1>
-      <p style="color:var(--muted); font-size:0.88rem;">
-        Form anonim tanpa identitas. Hasil submit tersimpan di database &amp; Google Apps Script, dan hanya dapat diakses pada panel kerja <strong>Ketua Angkatan</strong>.
+<BaseLayout title="RUAS — Ruang Aspirasi Biophoriast" activeNav="ruas" theme="grid">
+  <section style="max-width:72rem;margin:0 auto;">
+    <!-- Hero 2 Kolom sesuai Referensi -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:2rem;align-items:center;padding:1.5rem 0 2.5rem;">
+      <div>
+        <span class="btn-outline" style="cursor:default;font-size:11px;letter-spacing:0.05em;">
+          <span style="color:#0044CC;">●</span> BIOPHORIAST VOICE
+        </span>
+
+        <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:clamp(2.5rem,5vw,3.75rem);line-height:1.05;margin:1rem 0;">
+          <div>RUANG</div>
+          <div style="display:inline-block;margin-top:0.25rem;padding:0.15rem 0.85rem;border-radius:1rem;background:#4CE68A;border:2px solid #0B1220;box-shadow:4px 4px 0 #0B1220;">
+            ASPIRASI
+          </div>
+        </h1>
+
+        <p style="font-size:15px;line-height:1.65;color:#475569;max-width:28rem;margin:0 0 1.5rem;">
+          Your Sound Matter — sampaikan gagasan, kritik, dan suaramu secara bebas, aman, dan bermakna.
+        </p>
+
+        <a href="#form-ruas" class="btn-mint" style="padding:0.8rem 1.65rem;font-size:14px;">
+          <span>let's gaww</span>
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:1.35rem;height:1.35rem;border-radius:9999px;background:#0B1220;color:#FFFFFF;font-size:11px;">→</span>
+        </a>
+      </div>
+
+      <!-- Ilustrasi Balok Huruf BiopHorIast -->
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:0.85rem;padding:1rem;">
+        {letterBlocks.map((b) => (
+          <div
+            style={`width:3.5rem;height:3.75rem;border-radius:0.9rem;background:${b.bg};border:2px solid #0B1220;box-shadow:0 4px 0 #0B1220;display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.35rem;transform:rotate(${b.rot});`}
+          >
+            {b.char}
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <!-- Form Aspirasi RUAS -->
+    <div id="form-ruas" class="mint-layer-card" style="max-width:48rem;margin:0 auto;">
+      <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.45rem;margin:0 0 0.35rem;">
+        Kirim Aspirasi Anonim
+      </h2>
+      <p style="font-size:13px;color:#475569;margin:0 0 1.2rem;">
+        Identitas pengirim 100% anonim. Aspirasi masuk langsung ke kotak masuk Kosma A, Kosma B, Humas, dan Ketua Angkatan.
       </p>
 
-      {submitted && (
-        <div style="background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; padding:0.75rem; border-radius:10px; margin-bottom:0.85rem;">
-          Suaramu di <strong>Ruas</strong> telah terkirim secara anonim!
+      {createdKey && (
+        <div style="margin-bottom:1.2rem;padding:1rem;border-radius:1rem;background:#DCFCE7;border:1.5px solid #0B1220;">
+          <div style="font-weight:800;font-size:13.5px;color:#14532D;">✔ Aspirasi berhasil dikirim!</div>
+          <div style="margin-top:0.35rem;font-size:13px;">
+            Simpan Unique Key: <span class="pill-badge-lime">{createdKey}</span>{' '}
+            <a href={`/progress?key=${createdKey}`} style="font-weight:800;color:#0044CC;text-decoration:underline;margin-left:0.4rem;">
+              Cek Progress →
+            </a>
+          </div>
         </div>
       )}
 
-      <form method="POST" class="grid">
-        <div>
-          <label for="message_body">Aspirasi / Masukan Angkatan</label>
-          <textarea id="message_body" name="message_body" rows="6" required placeholder="Tuliskan aspirasi, kritik konstruktif, atau usulan untuk angkatan..."></textarea>
+      {errMsg && (
+        <div style="margin-bottom:1.2rem;padding:0.9rem;border-radius:1rem;background:#FEE2E2;border:1.5px solid #991B1B;font-weight:800;font-size:13px;color:#991B1B;">
+          ⚠ {errMsg}
         </div>
-        <button type="submit" class="btn btn-primary">Kirim Aspirasi Ruas</button>
+      )}
+
+      <form method="POST" style="display:flex;flex-direction:column;gap:0.95rem;">
+        <div>
+          <label for="target">Ditujukan Kepada</label>
+          <select id="target" name="target" class="neo-input">
+            <option value="Umum Angkatan">Seluruh Pengurus / Umum Angkatan</option>
+            <option value="Kelas A">Kosma & Pengurus Kelas A</option>
+            <option value="Kelas B">Kosma & Pengurus Kelas B</option>
+            <option value="Akademik & Praktikum">Bidang Akademik & Praktikum</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="message">Isi Aspirasi / Gagasan / Kritik</label>
+          <textarea
+            id="message"
+            name="message"
+            rows="5"
+            placeholder="Tuliskan aspirasi atau masukanmu secara jelas..."
+            class="neo-input"
+            required
+          ></textarea>
+        </div>
+
+        <button type="submit" class="btn-mint" style="width:100%;padding:0.85rem;font-size:14px;">
+          Kirim Aspirasi Sekarang
+        </button>
       </form>
     </div>
-
-    {perms.canViewVoiceRuas && (
-      <div class="card">
-        <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Arsip Masuk Ruas (Akses Ketua Angkatan)</h2>
-        {(rows ?? []).length === 0 ? (
-          <p style="color:var(--muted);">Belum ada kiriman Ruas.</p>
-        ) : (
-          <div class="grid">
-            {(rows ?? []).map((r: any) => (
-              <div style="border:1px solid var(--border); border-radius:11px; padding:0.85rem;">
-                <small style="color:var(--muted);">{new Date(r.created_at).toLocaleString('id-ID')}</small>
-                <p style="margin:0.35rem 0 0; white-space:pre-line;">{r.message_body}</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    )}
-  </div>
+  </section>
 </BaseLayout>

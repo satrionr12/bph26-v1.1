@@ -15,7 +15,8 @@ const supabase = createSupabaseServerClient(
 
 const selectedSemester = Number(Astro.url.searchParams.get('semester') || '1');
 const selectedSlug = Astro.url.searchParams.get('mk') || '';
-const activeTab = Astro.url.searchParams.get('tab') || 'bank-materi';
+const selectedMeetingNum = Number(Astro.url.searchParams.get('p') || '0');
+const activeTab = Astro.url.searchParams.get('tab') || 'folder';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -59,17 +60,7 @@ if (Astro.request.method === 'POST') {
         curation_status: curationStatus
       });
 
-      if (perms.canCurateAkademik && (assignmentInfo || scheduleUpdate)) {
-        await supabase.from('notifications').insert({
-          recipient_id: null,
-          actor_id: profile.id,
-          notif_type: 'academic',
-          title: `Info Tugas / Jadwal Baru (Pertemuan ${meetingNumber})`,
-          body: `${topic}: ${assignmentInfo || scheduleUpdate}`,
-          link_url: `/akademik?semester=${selectedSemester}&mk=${selectedSlug}`
-        });
-      }
-      return Astro.redirect(`/akademik?semester=${selectedSemester}&mk=${selectedSlug}`);
+      return Astro.redirect(`/akademik?semester=${selectedSemester}&mk=${selectedSlug}&p=${meetingNumber}`);
     }
   } else if (action === 'curate_approve' && perms.canCurateAkademik) {
     const meetingId = String(form.get('meeting_id') ?? '');
@@ -78,7 +69,7 @@ if (Astro.request.method === 'POST') {
         .from('course_meetings')
         .update({ curation_status: 'approved', curated_by: profile.id })
         .eq('id', meetingId);
-      return Astro.redirect(`/akademik?semester=${selectedSemester}&mk=${selectedSlug}`);
+      return Astro.redirect(`/akademik?semester=${selectedSemester}&mk=${selectedSlug}&p=${selectedMeetingNum || 1}`);
     }
   } else if (action === 'submit_cpmk') {
     const courseName = String(form.get('course_name') ?? '').trim();
@@ -92,16 +83,7 @@ if (Astro.request.method === 'POST') {
         rating,
         notes
       });
-
-      await dispatchToAppsScript('CPMK_EVALUATION', 'Capaian_CPMK', {
-        actor_name: profile.full_name,
-        nim: profile.nim,
-        course_name: courseName,
-        rating,
-        notes
-      });
-
-      return Astro.redirect(`/akademik?semester=${selectedSemester}&tab=study-group`);
+      return Astro.redirect(`/akademik?semester=${selectedSemester}&tab=cpmk`);
     }
   }
 }
@@ -112,7 +94,9 @@ const { data: courses } = await supabase
   .eq('semester', selectedSemester)
   .order('code', { ascending: true });
 
-const activeCourse = (courses ?? []).find((c: any) => c.slug === selectedSlug) || (courses ?? [])[0] || null;
+const activeCourse = selectedSlug
+  ? (courses ?? []).find((c: any) => c.slug === selectedSlug) || null
+  : null;
 
 const { data: meetings } = activeCourse
   ? await supabase
@@ -122,257 +106,333 @@ const { data: meetings } = activeCourse
       .order('meeting_number', { ascending: true })
   : { data: [] };
 
+const activeMeeting =
+  selectedMeetingNum >= 1 && selectedMeetingNum <= 14
+    ? (meetings ?? []).find((m: any) => m.meeting_number === selectedMeetingNum) || null
+    : null;
+
 const { data: myCpmk } = await supabase
   .from('cpmk_assessments')
   .select('*')
   .eq('student_id', profile.id)
   .order('created_at', { ascending: false });
+
+const folderThemes = [
+  { bg: '#F42C52', tab: '#FF6B88' }, // Merah Coral
+  { bg: '#FACC15', tab: '#FDE047' }, // Kuning Emas
+  { bg: '#0EA5E9', tab: '#38BDF8' }, // Biru Langit
+  { bg: '#5B46E8', tab: '#818CF8' }, // Ungu Indigo
+  { bg: '#22C55E', tab: '#4ADE80' }, // Hijau Mint
+  { bg: '#F97316', tab: '#FB923C' }  // Oranye
+];
+
+const shortCode = `${selectedSemester}${(profile.class_name || 'A').slice(-1).toUpperCase()}${String(profile.nim || '00').slice(-2)}`;
+const nonMemberRole = (Array.isArray(profile.roles) ? profile.roles : []).find((r: string) => r.toLowerCase() !== 'member') || 'Mahasiswa Angkatan';
 ---
 
-<BaseLayout title="Akademik — Folder Semester & 14 Pertemuan" profile={profile}>
-  <div style="margin-bottom:1.25rem;">
-    <span class="badge badge-cyan">Pusat Akademik Bioteknologi 2026</span>
-    <h1 style="margin:0.3rem 0 0.25rem; font-size:1.6rem;">Folder Semester → Mata Kuliah → 14 Pertemuan</h1>
-    <p style="color:var(--muted); margin:0;">
-      Bank Materi (dapat ditulis member &amp; dikurasi PJMK/Kosma), Bank Soal, Info Tugas, Perubahan Jadwal, dan Evaluasi CPMK.
-    </p>
-  </div>
-
-  <!-- Folder Semester Tabs -->
-  <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:1.25rem;">
-    {[1, 2, 3, 4, 5, 6, 7, 8].map((sem) => (
-      <a
-        href={`/akademik?semester=${sem}&tab=${activeTab}`}
-        class={`btn ${selectedSemester === sem ? 'btn-primary' : 'btn-secondary'}`}
-        style="padding:0.45rem 0.85rem;"
-      >
-        📁 Semester {sem}
-      </a>
-    ))}
-  </div>
-
-  <!-- Sub-menu Akademik -->
-  <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:1.25rem;">
-    <a href={`/akademik?semester=${selectedSemester}&mk=${activeCourse?.slug ?? ''}&tab=bank-materi`} class={`badge ${activeTab === 'bank-materi' ? 'badge-violet' : ''}`}>Bank Materi (14 Pertemuan)</a>
-    <a href={`/akademik?semester=${selectedSemester}&mk=${activeCourse?.slug ?? ''}&tab=bank-soal`} class={`badge ${activeTab === 'bank-soal' ? 'badge-violet' : ''}`}>Bank Soal</a>
-    <a href={`/akademik?semester=${selectedSemester}&mk=${activeCourse?.slug ?? ''}&tab=tugas`} class={`badge ${activeTab === 'tugas' ? 'badge-violet' : ''}`}>Tugas &amp; Jadwal Kelas</a>
-    <a href={`/akademik?semester=${selectedSemester}&mk=${activeCourse?.slug ?? ''}&tab=study-group`} class={`badge ${activeTab === 'study-group' ? 'badge-violet' : ''}`}>Form CPMK &amp; Study Group</a>
-  </div>
-
-  {activeTab === 'study-group' ? (
-    <div class="grid grid-2">
-      <div class="card">
-        <span class="badge badge-amber">Capaian Pembelajaran Mata Kuliah</span>
-        <h2 style="margin:0.45rem 0 0.35rem; font-size:1.2rem;">Form Evaluasi CPMK Mahasiswa</h2>
-        <p style="color:var(--muted); font-size:0.86rem;">
-          Hasil input CPMK ini diteruskan ke <strong>Koor Akademik</strong> untuk memberikan rekomendasi di halaman <a href="/tradeoff-mk"><strong>Trade-off MK</strong></a>.
-        </p>
-        <form method="POST" class="grid" style="gap:0.75rem;">
-          <input type="hidden" name="action" value="submit_cpmk" />
-          <div>
-            <label for="course_name">Mata Kuliah</label>
-            <select id="course_name" name="course_name">
-              {(courses ?? []).map((c: any) => (
-                <option value={c.title}>{c.title}</option>
-              ))}
-            </select>
+<BaseLayout title="Learning Center — Biophoriast Space" activeNav="akademik" theme="grid">
+  <section style="max-width:74rem;margin:0 auto;">
+    <!-- Header Banner Identitas seperti Referensi -->
+    <div class="mint-layer-card" style="padding:1.25rem 1.5rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;">
+      <div style="display:flex;align-items:center;gap:0.9rem;">
+        <div style="width:2.75rem;height:2.75rem;border-radius:9999px;background:#0044CC;color:#FFFFFF;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          {shortCode}
+        </div>
+        <div>
+          <div style="font-weight:800;font-size:1.05rem;color:#0B1220;">
+            Halo, {profile.full_name}
           </div>
-          <div>
-            <label for="rating">Tingkat Capaian Pemahaman</label>
-            <select id="rating" name="rating">
-              <option value="Cukup">Cukup (Butuh pendampingan / study group)</option>
-              <option value="Baik">Baik (Mampu mengikuti dengan stabil)</option>
-              <option value="Baik Sekali">Baik Sekali (Siap menjadi mentor / membuka study group)</option>
-            </select>
+          <div style="font-size:12px;color:#475569;margin-top:2px;">
+            {nonMemberRole} • Semester {selectedSemester} {profile.class_name || 'Kelas A'}
           </div>
-          <div>
-            <label for="notes">Catatan Materi Spesifik</label>
-            <textarea id="notes" name="notes" rows="3" placeholder="Bab/materi yang sudah dikuasai atau masih sulit..."></textarea>
-          </div>
-          <button type="submit" class="btn btn-primary">Kirim Capaian CPMK</button>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
+        <a href={`/akademik?semester=${selectedSemester}&tab=cpmk`} class="btn-outline">
+          Evaluasi CPMK
+        </a>
+        <a href="/tradeoff-mk" class="btn-outline">
+          Trade-Off MK
+        </a>
+        <form method="POST" action="/api/auth/logout" style="margin:0;">
+          <button type="submit" class="btn-outline">Keluar</button>
         </form>
       </div>
+    </div>
 
-      <div class="card">
-        <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Riwayat CPMK &amp; Rekomendasi Koor Akademik</h2>
-        {(myCpmk ?? []).length === 0 ? (
-          <p style="color:var(--muted);">Belum ada riwayat evaluasi CPMK yang kamu kirim.</p>
-        ) : (
-          <div class="grid">
-            {(myCpmk ?? []).map((item: any) => (
-              <div style="border:1px solid var(--border); border-radius:12px; padding:0.85rem;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <strong>{item.course_name}</strong>
-                  <span class={`badge ${item.rating === 'Baik Sekali' ? 'badge' : item.rating === 'Baik' ? 'badge-cyan' : 'badge-amber'}`}>
-                    {item.rating}
-                  </span>
-                </div>
-                {item.notes && <p style="margin:0.4rem 0; font-size:0.88rem; color:var(--muted);">{item.notes}</p>}
-                {item.coordinator_recommendation && (
-                  <div style="background:#f5f3ff; padding:0.55rem 0.75rem; border-radius:9px; font-size:0.84rem; color:#5b21b6;">
-                    <strong>Rekomendasi Koor Akademik:</strong> {item.coordinator_recommendation}
+    <!-- Pemilih Semester -->
+    <div style="margin-top:1.25rem;display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;">
+      {[1, 2, 3, 4, 5, 6, 7, 8].map((sem) => (
+        <a
+          href={`/akademik?semester=${sem}`}
+          class={selectedSemester === sem && activeTab !== 'cpmk' ? 'btn-mint' : 'btn-outline'}
+          style="padding:0.4rem 0.9rem;font-size:12px;"
+        >
+          Semester {sem}
+        </a>
+      ))}
+    </div>
+
+    {activeTab === 'cpmk' ? (
+      /* TAB EVALUASI CPMK */
+      <div style="margin-top:1.5rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1.5rem;">
+        <div class="mint-layer-card">
+          <span class="pill-badge-lime">CAPAIAN PEMBELAJARAN MATA KULIAH</span>
+          <h2 style="font-size:1.25rem;font-weight:800;margin:0.75rem 0 0.4rem;">Form Evaluasi CPMK</h2>
+          <p style="font-size:13px;color:#475569;margin:0 0 1.1rem;">
+            Hasil input CPMK diteruskan ke Koor Akademik untuk rekomendasi di <a href="/tradeoff-mk" style="text-decoration:underline;font-weight:700;">Trade-Off MK</a>.
+          </p>
+          <form method="POST" style="display:flex;flex-direction:column;gap:0.85rem;">
+            <input type="hidden" name="action" value="submit_cpmk" />
+            <div>
+              <label for="course_name">Mata Kuliah</label>
+              <select id="course_name" name="course_name" class="neo-input">
+                {(courses ?? []).map((c: any) => (
+                  <option value={c.title}>{c.title}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label for="rating">Tingkat Capaian</label>
+              <select id="rating" name="rating" class="neo-input">
+                <option value="Cukup">Cukup (Butuh pendampingan)</option>
+                <option value="Baik">Baik (Stabil)</option>
+                <option value="Baik Sekali">Baik Sekali (Siap menjadi mentor)</option>
+              </select>
+            </div>
+            <div>
+              <label for="notes">Catatan Materi Spesifik</label>
+              <textarea id="notes" name="notes" rows="3" class="neo-input" placeholder="Bab/materi yang sudah dikuasai atau masih sulit..."></textarea>
+            </div>
+            <button type="submit" class="btn-mint">Kirim Capaian CPMK</button>
+          </form>
+        </div>
+
+        <div class="grid-card">
+          <h2 style="font-size:1.15rem;font-weight:800;margin:0 0 0.85rem;">Riwayat Evaluasi CPMK</h2>
+          {(myCpmk ?? []).length === 0 ? (
+            <p style="font-size:13px;color:#64748B;">Belum ada riwayat evaluasi CPMK.</p>
+          ) : (
+            <div style="display:flex;flex-direction:column;gap:0.75rem;">
+              {(myCpmk ?? []).map((item: any) => (
+                <div style="padding:0.9rem;border-radius:1rem;border:1.5px solid #0B1220;background:#F8FAFC;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <strong>{item.course_name}</strong>
+                    <span class="pill-badge-lime">{item.rating}</span>
                   </div>
-                )}
-              </div>
-            ))}
+                  {item.notes && <p style="margin:0.45rem 0 0;font-size:13px;color:#475569;">{item.notes}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    ) : !activeCourse ? (
+      /* TAHAP 1: GRID FOLDER MATA KULIAH WARNA-WARNI */
+      <div style="margin-top:1.5rem;">
+        <div style="margin-bottom:1.25rem;">
+          <span class="btn-outline" style="cursor:default;">
+            📁 Semua Mata Kuliah ({(courses ?? []).length})
+          </span>
+        </div>
+
+        {(courses ?? []).length === 0 ? (
+          <div class="grid-card" style="text-align:center !important;padding:2.5rem;">
+            <p style="margin:0;font-weight:800;">Belum ada daftar mata kuliah pada Semester {selectedSemester}.</p>
+          </div>
+        ) : (
+          <div class="folder-grid">
+            {(courses ?? []).map((c: any, idx: number) => {
+              const themeColor = folderThemes[idx % folderThemes.length];
+              return (
+                <a href={`/akademik?semester=${selectedSemester}&mk=${c.slug}`} class="mk-folder">
+                  <div class="mk-folder-tab" style={`background:${themeColor.tab};`}></div>
+                  <div class="mk-folder-body" style={`background:${themeColor.bg};`}>
+                    <div class="mk-folder-strip"></div>
+                    <div>
+                      <div style="font-weight:800;font-size:1.15rem;line-height:1.3;">
+                        {c.title}
+                      </div>
+                    </div>
+                    <div style="margin-top:1.25rem;display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;">
+                      <span>14 Pertemuan</span>
+                      <span style="letter-spacing:2px;font-size:15px;">•••</span>
+                    </div>
+                  </div>
+                </a>
+              );
+            })}
           </div>
         )}
       </div>
-    </div>
-  ) : (
-    <div class="grid" style="grid-template-columns: 280px 1fr; align-items:start;">
-      <!-- Folder Daftar MK -->
-      <aside class="card" style="display:grid; gap:0.45rem;">
-        <h2 style="margin:0 0 0.4rem; font-size:1.05rem;">📂 Daftar MK Semester {selectedSemester}</h2>
-        {(courses ?? []).length === 0 ? (
-          <p style="color:var(--muted); font-size:0.85rem;">Folder MK Semester {selectedSemester} belum dibuka.</p>
-        ) : (
-          (courses ?? []).map((c: any) => (
-            <a
-              href={`/akademik?semester=${selectedSemester}&mk=${c.slug}&tab=${activeTab}`}
-              style={`padding:0.65rem 0.75rem; border-radius:11px; border:1px solid ${c.id === activeCourse?.id ? '#10b981' : 'var(--border)'}; background:${c.id === activeCourse?.id ? 'rgba(16,185,129,0.12)' : '#fff'}; color:var(--text);`}
-            >
-              <small style="color:var(--muted); font-weight:700;">{c.code}</small>
-              <div style="font-weight:700; font-size:0.9rem;">{c.title}</div>
-            </a>
-          ))
-        )}
-      </aside>
+    ) : selectedMeetingNum === 0 ? (
+      /* TAHAP 2: GRID 14 PERTEMUAN (P1 - P14) */
+      <div style="margin-top:1.5rem;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:1.35rem;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
+            <a href={`/akademik?semester=${selectedSemester}`} class="btn-outline">📁 Mata Kuliah</a>
+            <span style="font-weight:800;color:#64748B;">/</span>
+            <span class="btn-outline" style="cursor:default;">{activeCourse.title}</span>
+          </div>
 
-      <!-- Isi Folder MK: 14 Postingan Pertemuan 1-14 -->
-      <section class="grid" style="gap:1rem;">
-        {activeCourse ? (
-          <>
-            <div class="card">
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                <div>
-                  <span class="badge badge-cyan">{activeCourse.code} • Semester {activeCourse.semester}</span>
-                  <h2 style="margin:0.35rem 0 0.2rem; font-size:1.3rem;">{activeCourse.title}</h2>
-                  <small style="color:var(--muted);">Dosen: {activeCourse.lecturer || 'Tim Pengampu'}</small>
+          {perms.canBookBioference && (
+            <a href="/bioference" class="btn-mint">Pesan Room Bioference</a>
+          )}
+        </div>
+
+        <div class="meeting-grid-4">
+          {Array.from({ length: 14 }, (_, idx) => {
+            const num = idx + 1;
+            const m = (meetings ?? []).find((row: any) => row.meeting_number === num);
+            return (
+              <a href={`/akademik?semester=${selectedSemester}&mk=${activeCourse.slug}&p=${num}`} class="meeting-tile">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;">
+                  <span class="p-badge">P{num}</span>
+                  {m && (
+                    <span style="font-size:10px;font-weight:800;color:#0044CC;">
+                      {m.curation_status === 'approved' ? '✔ Terisi' : '⏳ Pending'}
+                    </span>
+                  )}
                 </div>
-                {perms.canBookBioference && (
-                  <a href="/bioference" class="btn btn-warm">Pesan Room Bioference (PJMK)</a>
-                )}
+                <div style="font-weight:800;font-size:1.02rem;margin-top:0.85rem;color:#0B1220;">
+                  Pertemuan {num}
+                </div>
+                <div style="font-size:12px;color:#64748B;margin-top:0.2rem;">
+                  {m ? m.topic : activeCourse.title}
+                </div>
+              </a>
+            );
+          })}
+        </div>
+      </div>
+    ) : (
+      /* TAHAP 3: DETAIL PERTEMUAN KE-N */
+      <div style="margin-top:1.5rem;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;margin-bottom:1.35rem;">
+          <a href={`/akademik?semester=${selectedSemester}`} class="btn-outline">📁 Mata Kuliah</a>
+          <span style="font-weight:800;color:#64748B;">/</span>
+          <a href={`/akademik?semester=${selectedSemester}&mk=${activeCourse.slug}`} class="btn-outline">{activeCourse.title}</a>
+          <span style="font-weight:800;color:#64748B;">/</span>
+          <span class="btn-outline" style="cursor:default;">Pertemuan {selectedMeetingNum}</span>
+        </div>
+
+        <div class="mint-layer-card">
+          <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.75rem;margin:0 0 0.45rem;">
+            {activeCourse.title} — Pertemuan {selectedMeetingNum}
+          </h1>
+          <p style="font-size:13.5px;color:#475569;margin:0 0 0.9rem;">
+            Materi, bank soal, dan info tugas pertemuan {selectedMeetingNum} yang dikurasi pengurus akademik.
+          </p>
+          <span style="display:inline-block;padding:0.35rem 0.9rem;border-radius:9999px;background:#0044CC;color:#FFFFFF;font-weight:800;font-size:12px;">
+            {activeCourse.code} • Pertemuan {selectedMeetingNum}
+          </span>
+
+          {!activeMeeting ? (
+            <div style="margin-top:1.5rem;padding:1.5rem;border-radius:1.15rem;background:#F8FAFC;border:1.5px solid #E2E8F0;">
+              <div style="font-weight:800;font-size:1rem;color:#0B1220;">
+                Belum Ada Materi untuk Pertemuan Ini
+              </div>
+              <p style="font-size:13px;color:#475569;margin:0.4rem 0 0;line-height:1.55;">
+                Mahasiswa atau pengurus bagian Pengembangan Capaian Akademik / PJMK dapat menambahkan ringkasan materi, tautan file, dan bank soal melalui formulir di bawah ini.
+              </p>
+            </div>
+          ) : (
+            <div style="margin-top:1.5rem;padding:1.5rem;border-radius:1.15rem;background:#F8FAFC;border:1.5px solid #0B1220;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+                <h2 style="margin:0;font-size:1.2rem;font-weight:800;">{activeMeeting.topic}</h2>
+                <span class="pill-badge-lime">
+                  {activeMeeting.curation_status === 'approved' ? 'TERKURASI' : 'MENUNGGU KURASI PJMK'}
+                </span>
               </div>
 
-              <!-- Form Kontribusi Materi (Member -> Pending kurasi PJMK/Kosma; PJMK/Kosma -> Langsung Approved + Info Tugas/Jadwal) -->
-              <details style="margin-top:1rem; border-top:1px solid var(--border); padding-top:0.85rem;">
-                <summary style="cursor:pointer; font-weight:800; color:#047857;">
-                  + Tambah / Perbarui Materi, Bank Soal, atau Info Tugas Pertemuan (1–14)
-                </summary>
-                <form method="POST" class="grid grid-2" style="margin-top:0.85rem;">
-                  <input type="hidden" name="action" value="submit_meeting" />
-                  <input type="hidden" name="course_id" value={activeCourse.id} />
-                  <div>
-                    <label for="meeting_number">Pertemuan Ke-</label>
-                    <select id="meeting_number" name="meeting_number">
-                      {Array.from({ length: 14 }, (_, i) => i + 1).map((n) => (
-                        <option value={n}>Pertemuan {n}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label for="topic">Judul Topik Pertemuan</label>
-                    <input id="topic" name="topic" type="text" required placeholder="Contoh: Struktur Sel & Organel" />
-                  </div>
-                  <div>
-                    <label for="material_url">Tautan Bank Materi (PDF / Drive / Slide)</label>
-                    <input id="material_url" name="material_url" type="url" placeholder="https://..." />
-                  </div>
-                  <div>
-                    <label for="quiz_url">Tautan Bank Soal / Latihan</label>
-                    <input id="quiz_url" name="quiz_url" type="url" placeholder="https://..." />
-                  </div>
-                  <div style="grid-column:1 / -1;">
-                    <label for="summary">Ringkasan Materi</label>
-                    <textarea id="summary" name="summary" rows="2"></textarea>
-                  </div>
-                  {perms.canCurateAkademik && (
-                    <>
-                      <div>
-                        <label for="assignment_info">Info Tugas (Khusus PJMK / Kosma)</label>
-                        <input id="assignment_info" name="assignment_info" type="text" placeholder="Deadline & ketentuan tugas..." />
-                      </div>
-                      <div>
-                        <label for="schedule_update">Perubahan Jadwal Kelas (Khusus PJMK / Kosma)</label>
-                        <input id="schedule_update" name="schedule_update" type="text" placeholder="Contoh: Pindah ke Jumat 13.00 Daring" />
-                      </div>
-                    </>
-                  )}
-                  <div>
-                    <button type="submit" class="btn btn-primary">
-                      {perms.canCurateAkademik ? 'Publikasikan Langsung' : 'Kirim untuk Dikurasi PJMK/Kosma'}
-                    </button>
-                  </div>
-                </form>
-              </details>
+              {activeMeeting.summary && (
+                <p style="margin:0.75rem 0 0;font-size:13.5px;line-height:1.65;color:#1E293B;white-space:pre-line;">
+                  {activeMeeting.summary}
+                </p>
+              )}
+
+              {activeMeeting.assignment_info && (
+                <div style="margin-top:0.85rem;padding:0.65rem 0.9rem;border-radius:0.8rem;background:#FEF9C3;border:1px solid #0B1220;font-size:13px;">
+                  <strong>Info Tugas:</strong> {activeMeeting.assignment_info}
+                </div>
+              )}
+
+              {activeMeeting.schedule_update && (
+                <div style="margin-top:0.65rem;padding:0.65rem 0.9rem;border-radius:0.8rem;background:#EDE9FE;border:1px solid #0B1220;font-size:13px;">
+                  <strong>Perubahan Jadwal:</strong> {activeMeeting.schedule_update}
+                </div>
+              )}
+
+              <div style="margin-top:1.15rem;display:flex;flex-wrap:wrap;gap:0.65rem;">
+                {activeMeeting.material_url && (
+                  <a href={activeMeeting.material_url} target="_blank" rel="noopener noreferrer" class="btn-mint">
+                    Buka File Materi ↗
+                  </a>
+                )}
+                {activeMeeting.quiz_url && (
+                  <a href={activeMeeting.quiz_url} target="_blank" rel="noopener noreferrer" class="btn-outline">
+                    Buka Bank Soal ↗
+                  </a>
+                )}
+                {activeMeeting.curation_status === 'pending' && perms.canCurateAkademik && (
+                  <form method="POST" style="margin:0;">
+                    <input type="hidden" name="action" value="curate_approve" />
+                    <input type="hidden" name="meeting_id" value={activeMeeting.id} />
+                    <button type="submit" class="btn-mint">Setujui Kurasi</button>
+                  </form>
+                )}
+              </div>
             </div>
+          )}
 
-            <!-- 14 Postingan Pertemuan 1-14 -->
-            <div class="grid grid-2">
-              {Array.from({ length: 14 }, (_, idx) => {
-                const num = idx + 1;
-                const m = (meetings ?? []).find((row: any) => row.meeting_number === num);
-                return (
-                  <article class="card card-hover">
-                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">
-                      <span class="badge">Pertemuan {num}</span>
-                      {m ? (
-                        <span class={`badge ${m.curation_status === 'approved' ? 'badge-cyan' : 'badge-amber'}`}>
-                          {m.curation_status === 'approved' ? 'Terkurasi' : 'Menunggu Kurasi PJMK'}
-                        </span>
-                      ) : (
-                        <span class="badge" style="background:#f1f5f9; color:#64748b;">Slot Kosong</span>
-                      )}
-                    </div>
-                    <h3 style="margin:0.5rem 0 0.25rem; font-size:1.02rem;">
-                      {m ? m.topic : `Pertemuan ${num}: Belum diisi`}
-                    </h3>
-                    <p style="margin:0 0 0.65rem; font-size:0.86rem; color:var(--muted);">
-                      {m?.summary || 'Belum ada ringkasan materi untuk pertemuan ini.'}
-                    </p>
+          <!-- Form Tambah / Perbarui Materi Pertemuan -->
+          <details style="margin-top:1.5rem;border-top:1.5px solid #E2E8F0;padding-top:1rem;">
+            <summary style="cursor:pointer;font-weight:800;font-size:13.5px;color:#0044CC;">
+              + Isi / Perbarui Materi Pertemuan {selectedMeetingNum}
+            </summary>
+            <form method="POST" style="margin-top:1rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0.9rem;">
+              <input type="hidden" name="action" value="submit_meeting" />
+              <input type="hidden" name="course_id" value={activeCourse.id} />
+              <input type="hidden" name="meeting_number" value={selectedMeetingNum} />
 
-                    {m?.assignment_info && (
-                      <div style="background:#fef3c7; color:#92400e; padding:0.45rem 0.65rem; border-radius:8px; font-size:0.82rem; margin-bottom:0.45rem;">
-                        <strong>Tugas:</strong> {m.assignment_info}
-                      </div>
-                    )}
-                    {m?.schedule_update && (
-                      <div style="background:#ede9fe; color:#5b21b6; padding:0.45rem 0.65rem; border-radius:8px; font-size:0.82rem; margin-bottom:0.45rem;">
-                        <strong>Jadwal:</strong> {m.schedule_update}
-                      </div>
-                    )}
-
-                    <div style="display:flex; flex-wrap:wrap; gap:0.45rem; margin-top:0.5rem;">
-                      {m?.material_url && (
-                        <a href={m.material_url} target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="padding:0.35rem 0.7rem; font-size:0.8rem;">
-                          Buka Materi
-                        </a>
-                      )}
-                      {m?.quiz_url && (
-                        <a href={m.quiz_url} target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="padding:0.35rem 0.7rem; font-size:0.8rem;">
-                          Bank Soal
-                        </a>
-                      )}
-                      {m && m.curation_status === 'pending' && perms.canCurateAkademik && (
-                        <form method="POST" style="margin:0;">
-                          <input type="hidden" name="action" value="curate_approve" />
-                          <input type="hidden" name="meeting_id" value={m.id} />
-                          <button type="submit" class="btn btn-primary" style="padding:0.35rem 0.7rem; font-size:0.8rem;">
-                            Setujui Kurasi
-                          </button>
-                        </form>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </>
-        ) : (
-          <div class="card">Pilih mata kuliah di sebelah kiri untuk membuka 14 pertemuan.</div>
-        )}
-      </section>
-    </div>
-  )}
+              <div>
+                <label for="topic">Judul Topik Pertemuan</label>
+                <input id="topic" name="topic" type="text" required value={activeMeeting?.topic || ''} placeholder="Contoh: Pengantar Bioteknologi" class="neo-input" />
+              </div>
+              <div>
+                <label for="material_url">Link Materi (PDF / Drive / Slide)</label>
+                <input id="material_url" name="material_url" type="url" value={activeMeeting?.material_url || ''} placeholder="https://..." class="neo-input" />
+              </div>
+              <div>
+                <label for="quiz_url">Link Bank Soal / Latihan</label>
+                <input id="quiz_url" name="quiz_url" type="url" value={activeMeeting?.quiz_url || ''} placeholder="https://..." class="neo-input" />
+              </div>
+              <div style="grid-column:1 / -1;">
+                <label for="summary">Ringkasan Materi</label>
+                <textarea id="summary" name="summary" rows="3" class="neo-input">{activeMeeting?.summary || ''}</textarea>
+              </div>
+              {perms.canCurateAkademik && (
+                <>
+                  <div>
+                    <label for="assignment_info">Info Tugas (PJMK/Kosma)</label>
+                    <input id="assignment_info" name="assignment_info" type="text" value={activeMeeting?.assignment_info || ''} class="neo-input" />
+                  </div>
+                  <div>
+                    <label for="schedule_update">Perubahan Jadwal (PJMK/Kosma)</label>
+                    <input id="schedule_update" name="schedule_update" type="text" value={activeMeeting?.schedule_update || ''} class="neo-input" />
+                  </div>
+                </>
+              )}
+              <div style="grid-column:1 / -1;">
+                <button type="submit" class="btn-mint">
+                  {perms.canCurateAkademik ? 'Simpan & Publikasikan' : 'Kirim untuk Dikurasi PJMK'}
+                </button>
+              </div>
+            </form>
+          </details>
+        </div>
+      </div>
+    )}
+  </section>
 </BaseLayout>

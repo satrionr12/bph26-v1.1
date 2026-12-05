@@ -848,3 +848,139 @@ body.page-grid input[type="date"] {
   font-family: inherit;
   color: #0B1220 !important;
 }
+
+
+/* === REVISI UI REFERENSI BLOGSPOT V21 === */
+.nav-pill-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(255,255,255,0.65);
+  background: rgba(0, 68, 204, 0.4);
+}
+body.page-grid .nav-pill-group {
+  border-color: #0B1220 !important;
+  background: #FFFFFF !important;
+}
+.nav-pill-item {
+  padding: 0.42rem 1rem;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #FFFFFF;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+body.page-grid .nav-pill-item { color: #0B1220 !important; }
+body.theme-cobalt .nav-pill-item.is-active {
+  background: #A3FF00 !important;
+  color: #0B1220 !important;
+  font-weight: 800;
+}
+body.page-grid .nav-pill-item.is-active {
+  background: #4CE68A !important;
+  color: #0B1220 !important;
+  font-weight: 800;
+}
+.nav-pill-item:hover:not(.is-active) {
+  background: rgba(255,255,255,0.14);
+}
+body.page-grid .nav-pill-item:hover:not(.is-active) {
+  background: #F1F5F9;
+}
+
+/* Card berbayangan layer hijau mint seperti Sharing & Learning Center */
+.mint-layer-card {
+  position: relative;
+  background: #FFFFFF;
+  border: 2px solid #0B1220;
+  border-radius: 1.5rem;
+  box-shadow: 6px 6px 0 #4CE68A, 6px 6px 0 2px #0B1220;
+  padding: 2rem;
+}
+
+/* Folder Mata Kuliah Warna-Warni */
+.folder-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+@media (max-width: 900px) { .folder-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .folder-grid { grid-template-columns: 1fr; } }
+
+.mk-folder {
+  display: block;
+  position: relative;
+  border-radius: 1.25rem;
+  padding-top: 1.35rem;
+  transition: transform 0.15s ease;
+}
+.mk-folder:hover { transform: translateY(-4px); }
+.mk-folder-tab {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 44%;
+  height: 1.65rem;
+  border-radius: 0.9rem 0.9rem 0 0;
+}
+.mk-folder-body {
+  position: relative;
+  border-radius: 0 1.25rem 1.25rem 1.25rem;
+  padding: 1.45rem 1.4rem 1.25rem;
+  min-height: 145px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #FFFFFF;
+  box-shadow: 0 6px 16px rgba(11,18,32,0.12);
+}
+.mk-folder-strip {
+  height: 6px;
+  width: 48%;
+  margin-left: auto;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.85);
+  margin-bottom: 0.85rem;
+}
+
+/* Grid Pertemuan P1 - P14 (4 Kolom) */
+.meeting-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+@media (max-width: 960px) { .meeting-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .meeting-grid-4 { grid-template-columns: 1fr; } }
+
+.meeting-tile {
+  display: block;
+  background: #FFFFFF;
+  border: 2px solid #0B1220;
+  border-radius: 1.25rem;
+  padding: 1.25rem;
+  box-shadow: 0 4px 0 #0B1220;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.meeting-tile:hover {
+  transform: translateY(-2px);
+  background: #F8FAFC;
+}
+.p-badge {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 0.5rem;
+  background: #A3FF00;
+  color: #0B1220;
+  border: 1.5px solid #0B1220;
+  font-weight: 800;
+  font-size: 11px;
+}
