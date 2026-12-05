@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import { getAuthenticatedSession } from "@lib/auth";
 
 interface Props {
   title?: string;
@@ -13,8 +14,7 @@ const {
   theme = activeNav === 'home' ? 'cobalt' : 'grid'
 } = Astro.props;
 
-const user = Astro.locals?.user ?? null;
-const profile = Astro.locals?.profile ?? null;
+const { user, profile } = await getAuthenticatedSession(Astro.cookies);
 const roles: string[] = Array.isArray(profile?.roles) ? profile.roles.map((r: string) => r.toLowerCase()) : [];
 const canViewInbox = roles.some((r) => ['kosma_a', 'kosma_b', 'humas', 'humas_internal', 'humas_eksternal', 'ketua_angkatan', 'admin'].includes(r));
 ---

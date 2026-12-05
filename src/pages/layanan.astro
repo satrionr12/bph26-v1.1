@@ -1,9 +1,9 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
 import { createSupabaseAdminClient } from '@lib/supabase';
+import { getAuthenticatedSession } from '@lib/auth';
 
-const user = Astro.locals?.user ?? null;
-const profile = Astro.locals?.profile ?? null;
+const { user, profile } = await getAuthenticatedSession(Astro.cookies);
 
 if (!user || !profile) {
   return Astro.redirect('/login');
