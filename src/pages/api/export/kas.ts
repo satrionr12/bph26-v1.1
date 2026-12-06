@@ -12,8 +12,8 @@ export const GET: APIRoute = async ({ cookies, url }) => {
   const normRoles = rawRoles.map((r) => r.toLowerCase().trim());
 
   const isKetua = normRoles.some((r) => r.includes('ketua') || r === 'admin');
-  const isBendaharaA = normRoles.some((r) => r.includes('bendahara') && r.includes('a'));
-  const isBendaharaB = normRoles.some((r) => r.includes('bendahara') && r.includes('b'));
+  const isBendaharaB = normRoles.some((r) => r.includes("bendahara") && (r.includes("kelas b") || r.endsWith(" b") || r.endsWith("_b")));
+  const isBendaharaA = normRoles.some((r) => r.includes("bendahara") && (r.includes("kelas a") || r.endsWith(" a") || r.endsWith("_a")));
   const isBendaharaAny = normRoles.some((r) => r.includes('bendahara'));
 
   if (!isKetua && !isBendaharaAny) {
