@@ -61,23 +61,10 @@ if (Astro.request.method === 'POST') {
       if (insertErr) {
         errMsg = 'Gagal mengirim menfess: ' + insertErr.message;
       } else {
-        infoMsg = 'Menfess & lampiran foto berhasil dikirim ke Workspace PDD dan Ketua Angkatan!';
+        infoMsg = 'Menfess dan lampiran foto berhasil dikirim ke Workspace PDD dan Ketua Angkatan!';
       }
     }
   }
-}
-
-
-
-function formatWaktu(iso: string) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return (
-    d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) +
-    ' • ' +
-    d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) +
-    ' WIB'
-  );
 }
 ---
 
@@ -91,7 +78,7 @@ function formatWaktu(iso: string) {
             Kirim Menfess & Foto
           </h1>
           <p style="font-size:13.5px;color:#475569;margin:0;">
-            Kirim salam, apresiasi, atau momen candid angkatan secara anonim.
+            Kirim salam, apresiasi, atau momen candid angkatan secara anonim ke tim PDD.
           </p>
         </div>
         <a href="/" class="btn-outline">← Kembali</a>
@@ -116,7 +103,7 @@ function formatWaktu(iso: string) {
             id="recipient"
             name="recipient"
             type="text"
-            placeholder="Contoh: Teman sekelompok praktikum / Kelas A / All..."
+            placeholder="Contoh: Teman sekelompok praktikum, Kelas A, atau All..."
             class="neo-input"
           />
         </div>
@@ -132,7 +119,6 @@ function formatWaktu(iso: string) {
           ></textarea>
         </div>
 
-        <!-- Box Unggah File Foto -->
         <div>
           <label for="photo-input">Unggah Foto (Opsional, Maks. 4 MB)</label>
           <label
@@ -166,8 +152,9 @@ function formatWaktu(iso: string) {
         </button>
       </form>
     </div>
+  </section>
 
-    <script>
+  <script>
     const photoInput = document.getElementById('photo-input') as HTMLInputElement | null;
     const fileNameEl = document.getElementById('photo-filename');
     const previewEl = document.getElementById('photo-preview') as HTMLImageElement | null;
