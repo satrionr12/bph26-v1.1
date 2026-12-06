@@ -1,283 +1,172 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
-import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE, getPermissions } from '@lib/auth';
-import { createSupabaseServerClient, createSupabaseAdminClient } from '@lib/supabase';
-import { dispatchToAppsScript } from '@lib/apps-script';
+import { getAuthenticatedSession } from '@lib/auth';
+import { createSupabaseAdminClient } from '@lib/supabase';
 
-const { profile } = await getAuthenticatedSession(Astro.cookies);
-if (!profile) return Astro.redirect('/login');
-
-const perms = getPermissions(profile);
-const supabase = createSupabaseServerClient(
-  Astro.cookies.get(ACCESS_COOKIE)?.value,
-  Astro.cookies.get(REFRESH_COOKIE)?.value
-);
-const admin = createSupabaseAdminClient();
-
-if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
-  const action = String(form.get('action') ?? '');
-
-  if (action === 'publish_article' && perms.canWriteArticles) {
-    const title = String(form.get('title') ?? '').trim();
-    const category = String(form.get('category') ?? 'Berita Angkatan').trim();
-    const excerpt = String(form.get('excerpt') ?? '').trim();
-    const content = String(form.get('content') ?? '').trim();
-    const coverUrl = String(form.get('cover_url') ?? '').trim();
-    const pdfUrl = String(form.get('attachment_pdf_url') ?? '').trim();
-
-    if (title && excerpt && content) {
-      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Date.now().toString().slice(-4);
-      await supabase.from('articles').insert({
-        title,
-        slug,
-        category,
-        excerpt,
-        content,
-        cover_url: coverUrl || null,
-        attachment_pdf_url: pdfUrl || null,
-        author_id: profile.id,
-        is_published: true
-      });
-
-      // Broadcast notification to all accounts
-      await supabase.from('notifications').insert({
-        recipient_id: null,
-        actor_id: profile.id,
-        notif_type: pdfUrl ? 'pdf' : 'article',
-        title: `Artikel Baru: ${title}`,
-        body: `${profile.full_name} (${profile.roles.join(', ')}) menerbitkan artikel baru${pdfUrl ? ' beserta lampiran PDF' : ''}.`,
-        link_url: '/'
-      });
-
-      await dispatchToAppsScript('PDD_ARTICLE_PUBLISH', 'Publikasi_Homepage_PDD', {
-        actor_name: profile.full_name,
-        title,
-        category,
-        pdf_url: pdfUrl
-      });
-
-      return Astro.redirect('/admin?msg=article_published');
-    }
-  } else if (action === 'update_roles' && perms.isKetua) {
-    const targetId = String(form.get('profile_id') ?? '');
-    const rolesRaw = String(form.get('roles_text') ?? 'Member');
-    const isActive = form.get('is_active') === 'on';
-    const parsedRoles = rolesRaw.split(',').map((s) => s.trim()).filter(Boolean);
-    if (!parsedRoles.includes('Member')) parsedRoles.unshift('Member');
-
-    if (targetId) {
-      await admin
-        .from('profiles')
-        .update({
-          roles: parsedRoles,
-          is_active: isActive,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', targetId);
-      return Astro.redirect('/admin?msg=roles_updated');
-    }
-  }
+const { user, profile } = await getAuthenticatedSession(Astro.cookies);
+if (!user || !profile) {
+  return Astro.redirect('/login');
 }
 
-const [{ data: members }, { data: voiceRows }, { data: scriptLogs }] = await Promise.all([
-  admin.from('profiles').select('*').order('row_no', { ascending: true }),
-  admin.from('voice_submissions').select('*').order('created_at', { ascending: false }).limit(30),
-  admin.from('apps_script_logs').select('*').order('created_at', { ascending: false }).limit(15)
-]);
+const rawRoles: string[] = Array.isArray(profile.roles) ? profile.roles : [];
+const normRoles = rawRoles.map((r) => r.toLowerCase().trim());
+const activeBadges = rawRoles.filter((r) => r.toLowerCase().trim() !== 'member');
 
-const visibleVoice = (voiceRows ?? []).filter((v: any) => {
-  if (perms.isKetua) return true;
-  if (v.channel === 'menfess' && perms.canViewVoiceMenfess) return true;
-  if (v.channel === 'sharing' && perms.canViewVoiceSharing) return true;
-  return false;
-});
+if (activeBadges.length === 0) {
+  return Astro.redirect('/dashboard');
+}
 
-const msg = Astro.url.searchParams.get('msg');
+const isKetua = normRoles.some((r) => r.includes('ketua') || r === 'admin');
+const isKosma = isKetua || normRoles.some((r) => r.includes('kosma'));
+const isHumas = isKetua || normRoles.some((r) => r.includes('humas'));
+const isBendahara = isKetua || normRoles.some((r) => r.includes('bendahara'));
+const isSekretaris = isKetua || normRoles.some((r) => r.includes('sekretaris'));
+const isAkademikOrPjmk = isKetua || normRoles.some((r) => r.includes('akademik') || r.includes('pjmk') || r.includes('pdd'));
+
+let roster: any[] = [];
+if (isKetua) {
+  const admin = createSupabaseAdminClient();
+  const { data } = await admin.from('profiles').select('nim, full_name, roles, is_active').order('nim', { ascending: true });
+  roster = data || [];
+}
 ---
 
-<BaseLayout title="Panel Kerja BPH & Ketua Angkatan" profile={profile}>
-  <div style="margin-bottom:1.25rem;">
-    <span class="badge badge-violet">Workspace Pengurus Bioteknologi 2026</span>
-    <h1 style="margin:0.3rem 0 0.25rem; font-size:1.6rem;">Panel Kerja Terintegrasi BPH &amp; Pengurus</h1>
-    <p style="color:var(--muted); margin:0;">
-      Jabatan aktifmu: <strong>{profile.roles.join(' • ')}</strong>
-    </p>
-  </div>
-
-  {msg && (
-    <div class="card" style="background:#ecfdf5; border-color:#a7f3d0; margin-bottom:1rem;">
-      Perubahan berhasil disimpan ke Supabase dan disinkronkan!
+<BaseLayout title="Workspace BPH — Biophoriast Space" activeNav="workspace" theme="grid">
+  <section style="max-width:72rem;margin:0 auto;">
+    <!-- Header Banner Workspace -->
+    <div class="mint-layer-card">
+      <div style="display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center;">
+        <span class="pill-badge-lime">WORKSPACE PENGURUS BIOTEKNOLOGI 2026</span>
+        {activeBadges.map((b) => (
+          <span class="pill-badge-yellow">{b.toUpperCase()}</span>
+        ))}
+      </div>
+      <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.85rem;margin:0.75rem 0 0.35rem;color:#0B1220;">
+        Panel Kerja Divisi & Pengurus
+      </h1>
+      <p style="margin:0;font-size:13.5px;color:#475569;line-height:1.55;">
+        Halo <strong>{profile.full_name}</strong>. Ruang kerja di bawah ini disekat khusus sesuai kewenangan divisimu.
+      </p>
     </div>
-  )}
 
-  <!-- Pintasan Modul Kerja Sesuai Hak Akses -->
-  <div class="grid grid-4" style="margin-bottom:1.5rem;">
-    <a href="/kas" class="card card-hover" style="color:inherit;">
-      <span class="badge">{perms.canWriteKas ? 'Edit Kas' : 'Lihat Kas'}</span>
-      <h3 style="margin:0.45rem 0 0.2rem; font-size:1rem;">Panel Kas Kelas</h3>
-      <small style="color:var(--muted);">Checklist mingguan &amp; buku kas</small>
-    </a>
-    <a href="/letters" class="card card-hover" style="color:inherit;">
-      <span class="badge badge-cyan">{perms.canManageLetters ? 'Kelola Surat' : 'Ajukan Surat'}</span>
-      <h3 style="margin:0.45rem 0 0.2rem; font-size:1rem;">Surat &amp; Notulensi</h3>
-      <small style="color:var(--muted);">Sekretaris, Kosma &amp; Ketua</small>
-    </a>
-    <a href="/akademik" class="card card-hover" style="color:inherit;">
-      <span class="badge badge-amber">14 Pertemuan</span>
-      <h3 style="margin:0.45rem 0 0.2rem; font-size:1rem;">Kurasi Akademik &amp; Tugas</h3>
-      <small style="color:var(--muted);">PJMK, Kosma &amp; Koor Akademik</small>
-    </a>
-    <a href="/bioference" class="card card-hover" style="color:inherit;">
-      <span class="badge badge-violet">Feb 2027</span>
-      <h3 style="margin:0.45rem 0 0.2rem; font-size:1rem;">Reservasi Bioference</h3>
-      <small style="color:var(--muted);">Booking kelas daring PJMK</small>
-    </a>
-  </div>
+    <!-- Grid Kartu Aksi Sesuai Divisi -->
+    <div style="margin-top:1.75rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.5rem;align-items:stretch;">
+      {isKosma && (
+        <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <span class="pill-badge-lime">KOSMA & KETUA ANGKATAN</span>
+            <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
+              Handling RUAS & Update Progress
+            </h2>
+            <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
+              Kelola kotak masuk aspirasi anonim RUAS & Sharing, lalu publikasikan timeline tindak lanjut ke halaman publik Progress.
+            </p>
+          </div>
+          <a href="/layanan" class="btn-mint">Buka Panel Handling →</a>
+        </div>
+      )}
 
-  <!-- Editor Artikel Homepage (Khusus PDD & Ketua Angkatan) -->
-  {perms.canWriteArticles && (
-    <div id="pdd-editor" class="card" style="margin-bottom:1.5rem;">
-      <span class="badge badge-pink">Dashboard Publikasi PDD</span>
-      <h2 style="margin:0.45rem 0 0.65rem; font-size:1.2rem;">Terbitkan Artikel &amp; PDF ke Top 6 Homepage</h2>
-      <form method="POST" class="grid grid-2" style="gap:0.75rem;">
-        <input type="hidden" name="action" value="publish_article" />
-        <div>
-          <label for="title">Judul Artikel</label>
-          <input id="title" name="title" type="text" required />
+      {isHumas && !isKosma && (
+        <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <span class="pill-badge-yellow">DIVISI HUMAS</span>
+            <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
+              Monitoring Kotak Masuk Aspirasi
+            </h2>
+            <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
+              Pantau seluruh laporan RUAS & Sharing untuk koordinasi komunikasi internal dan eksternal.
+            </p>
+          </div>
+          <a href="/layanan" class="btn-mint">Lihat Kotak Masuk →</a>
         </div>
-        <div>
-          <label for="category">Kategori</label>
-          <input id="category" name="category" type="text" value="Berita Angkatan" required />
-        </div>
-        <div style="grid-column:1 / -1;">
-          <label for="excerpt">Ringkasan Singkat (Tampil di Kartu Homepage)</label>
-          <input id="excerpt" name="excerpt" type="text" required />
-        </div>
-        <div style="grid-column:1 / -1;">
-          <label for="content">Isi Lengkap Artikel</label>
-          <textarea id="content" name="content" rows="4" required></textarea>
-        </div>
-        <div>
-          <label for="cover_url">URL Gambar Sampul (Opsional)</label>
-          <input id="cover_url" name="cover_url" type="url" placeholder="https://..." />
-        </div>
-        <div>
-          <label for="attachment_pdf_url">URL Lampiran PDF / Buletin (Opsional)</label>
-          <input id="attachment_pdf_url" name="attachment_pdf_url" type="url" placeholder="https://..." />
-        </div>
-        <div>
-          <button type="submit" class="btn btn-primary">Terbitkan ke Homepage &amp; Kirim Notifikasi</button>
-        </div>
-      </form>
-    </div>
-  )}
+      )}
 
-  <!-- Kotak Masuk Voice Berdasarkan Role (Ketua: Semua, PDD: Menfess, Humas: Sharing) -->
-  {(perms.isKetua || perms.isPdd || perms.isHumas) && (
-    <div class="card" style="margin-bottom:1.5rem;">
-      <h2 style="margin:0 0 0.65rem; font-size:1.15rem;">
-        Kotak Masuk Voice ({perms.isKetua ? 'Semua: Ruas, Menfess & Sharing' : perms.isPdd ? 'Khusus Menfess (PDD)' : 'Khusus Sharing (Humas)'})
-      </h2>
-      {visibleVoice.length === 0 ? (
-        <p style="color:var(--muted);">Belum ada entri Voice pada kanal hak aksesmu.</p>
-      ) : (
-        <div class="grid grid-2">
-          {visibleVoice.map((v: any) => (
-            <div style="border:1px solid var(--border); border-radius:12px; padding:0.85rem;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span class="badge badge-pink">{v.channel.toUpperCase()}</span>
-                <small style="color:var(--muted);">{new Date(v.created_at).toLocaleString('id-ID')}</small>
-              </div>
-              {v.channel === 'menfess' && (
-                <div style="font-size:0.84rem; margin-top:0.35rem;">
-                  <strong>Dari:</strong> {v.sender_alias} → <strong>Untuk:</strong> {v.recipient_alias}
-                </div>
-              )}
-              <p style="margin:0.4rem 0 0; font-size:0.9rem;">{v.message_body}</p>
-              {v.song_title && <small style="color:#0284c7;">🎵 {v.song_title}</small>}
-            </div>
-          ))}
+      {isBendahara && (
+        <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <span class="pill-badge-lime">DIVISI BENDAHARA</span>
+            <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
+              Administrasi & Kas Kelas
+            </h2>
+            <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
+              Catat pemasukan dan pengeluaran kas angkatan, periksa status iuran, serta ekspor laporan kas.
+            </p>
+          </div>
+          <a href="/kas" class="btn-mint">Kelola Kas Kelas →</a>
+        </div>
+      )}
+
+      {isSekretaris && (
+        <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <span class="pill-badge-lime">DIVISI SEKRETARIS</span>
+            <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
+              Persuratan & Arsip Angkatan
+            </h2>
+            <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
+              Ajukan nomor surat resmi, kelola notulensi rapat, dan arsip dokumen administrasi angkatan.
+            </p>
+          </div>
+          <a href="/letters" class="btn-mint">Buka Arsip Surat →</a>
+        </div>
+      )}
+
+      {isAkademikOrPjmk && (
+        <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <span class="pill-badge-lime">AKADEMIK • PJMK • PDD</span>
+            <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
+              Kurasi Materi, Jadwal & Room Zoom
+            </h2>
+            <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
+              Setujui bank materi 14 pertemuan, umumkan perubahan jadwal/tugas kuliah, dan pesan room Bioference.
+            </p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.6rem;">
+            <a href="/akademik" class="btn-mint">Kurasi Akademik →</a>
+            <a href="/bioference" class="btn-outline">Room Zoom</a>
+          </div>
         </div>
       )}
     </div>
-  )}
 
-  <!-- Manajemen 38 Akun & Matriks Jabatan (Edit penuh oleh Ketua Angkatan) -->
-  <div class="card" style="margin-bottom:1.5rem;">
-    <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Matriks 38 Mahasiswa &amp; Hak Akses BPH</h2>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>No</th>
-            <th>NIM</th>
-            <th>Nama Lengkap</th>
-            <th>Jabatan / Roles</th>
-            <th>Status</th>
-            {perms.isKetua && <th>Kelola (Ketua Angkatan)</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {(members ?? []).map((m: any) => (
-            <tr>
-              <td>{String(m.row_no).padStart(2, '0')}</td>
-              <td>{m.nim}</td>
-              <td><strong>{m.full_name}</strong></td>
-              <td>
-                <div style="display:flex; flex-wrap:wrap; gap:0.25rem;">
-                  {(m.roles ?? ['Member']).map((r: string) => (
-                    <span class="badge badge-violet">{r}</span>
-                  ))}
-                </div>
-              </td>
-              <td>{m.is_active ? 'Aktif' : 'Nonaktif'}</td>
-              {perms.isKetua && (
-                <td>
-                  <form method="POST" style="display:flex; gap:0.4rem; align-items:center; margin:0;">
-                    <input type="hidden" name="action" value="update_roles" />
-                    <input type="hidden" name="profile_id" value={m.id} />
-                    <input name="roles_text" type="text" value={(m.roles ?? []).join(', ')} style="min-width:190px; padding:0.32rem 0.5rem; font-size:0.8rem;" />
-                    <label style="display:inline-flex; align-items:center; gap:0.2rem; margin:0; font-size:0.78rem;">
-                      <input type="checkbox" name="is_active" checked={m.is_active} style="width:auto;" /> Aktif
-                    </label>
-                    <button type="submit" class="btn btn-secondary" style="padding:0.32rem 0.6rem; font-size:0.78rem;">Simpan</button>
-                  </form>
+    <!-- Matriks 38 Mahasiswa: Eksklusif Hanya Untuk Ketua Angkatan -->
+    {isKetua && roster.length > 0 && (
+      <div class="grid-card" style="margin-top:2rem;overflow-x:auto;">
+        <h2 style="font-size:1.25rem;font-weight:800;margin:0 0 1rem;">
+          Matriks {roster.length} Mahasiswa & Hak Akses BPH (Khusus Ketua Angkatan)
+        </h2>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+          <thead>
+            <tr style="border-bottom:2px solid #0B1220;text-align:left;">
+              <th style="padding:0.65rem 0.5rem;">No</th>
+              <th style="padding:0.65rem 0.5rem;">NIM</th>
+              <th style="padding:0.65rem 0.5rem;">Nama Lengkap</th>
+              <th style="padding:0.65rem 0.5rem;">Jabatan / Roles</th>
+              <th style="padding:0.65rem 0.5rem;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {roster.map((m: any, idx: number) => (
+              <tr style="border-bottom:1px solid #E2E8F0;">
+                <td style="padding:0.6rem 0.5rem;font-weight:700;">{String(idx + 1).padStart(2, '0')}</td>
+                <td style="padding:0.6rem 0.5rem;font-family:monospace;">{m.nim}</td>
+                <td style="padding:0.6rem 0.5rem;font-weight:700;">{m.full_name}</td>
+                <td style="padding:0.6rem 0.5rem;">
+                  <div style="display:flex;flex-wrap:wrap;gap:0.3rem;">
+                    {(Array.isArray(m.roles) ? m.roles : ['Member']).map((r: string) => (
+                      <span class="pill-badge-lime" style="font-size:10px;padding:0.18rem 0.6rem;">{r}</span>
+                    ))}
+                  </div>
                 </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- Log Sinkronisasi Google Apps Script -->
-  <div class="card">
-    <h2 style="margin:0 0 0.65rem; font-size:1.1rem;">Log Integrasi Google Apps Script</h2>
-    <table>
-      <thead>
-        <tr>
-          <th>Waktu</th>
-          <th>Tipe Form</th>
-          <th>Target Sheet</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        {(scriptLogs ?? []).length === 0 ? (
-          <tr><td colspan="4" style="color:var(--muted);">Belum ada log pengiriman ke Apps Script.</td></tr>
-        ) : (
-          (scriptLogs ?? []).map((log: any) => (
-            <tr>
-              <td>{new Date(log.created_at).toLocaleString('id-ID')}</td>
-              <td>{log.form_type}</td>
-              <td>{log.target_sheet}</td>
-              <td><span class="badge">{log.status}</span></td>
-            </tr>
-          ))
-        )}
-      </tbody>
-    </table>
-  </div>
+                <td style="padding:0.6rem 0.5rem;font-weight:700;color:#15803D;">
+                  {m.is_active === false ? 'Nonaktif' : 'Aktif'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
 </BaseLayout>

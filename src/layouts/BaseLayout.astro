@@ -11,7 +11,7 @@ interface Props {
 const {
   title = 'BIOPHORIAST SPACE — #GASS THE HANDLING',
   activeNav = 'home',
-  theme = activeNav === 'home' ? 'cobalt' : 'grid'
+  theme = Astro.url.pathname === "/" ? "cobalt" : "grid"
 } = Astro.props;
 
 const { user, profile } = await getAuthenticatedSession(Astro.cookies);
