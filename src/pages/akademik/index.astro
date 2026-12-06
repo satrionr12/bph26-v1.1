@@ -94,6 +94,11 @@ const { data: courses } = await supabase
   .eq('semester', selectedSemester)
   .order('code', { ascending: true });
 
+const courseIds = (courses ?? []).map((c: any) => c.id);
+const { data: allSemesterMeetings } = courseIds.length > 0
+  ? await supabase.from("course_meetings").select("*, courses(title, code, slug)").in("course_id", courseIds).order("meeting_number", { ascending: true })
+  : { data: [] };
+
 const activeCourse = selectedSlug
   ? (courses ?? []).find((c: any) => c.slug === selectedSlug) || null
   : null;
@@ -174,7 +179,93 @@ const nonMemberRole = (Array.isArray(profile.roles) ? profile.roles : []).find((
       ))}
     </div>
 
-    {activeTab === 'cpmk' ? (
+        {(activeTab === 'bank-materi' || activeTab === 'bank-soal' || activeTab === 'tugas') ? (
+      <div style="margin-top:1.5rem;">
+        <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:1.25rem;">
+          <a href={`/akademik?semester=${selectedSemester}`} class="btn-outline">📁 Folder Mata Kuliah</a>
+          <a href={`/akademik?semester=${selectedSemester}&tab=bank-materi`} class={activeTab === 'bank-materi' ? 'btn-mint' : 'btn-outline'}>Bank Materi</a>
+          <a href={`/akademik?semester=${selectedSemester}&tab=bank-soal`} class={activeTab === 'bank-soal' ? 'btn-mint' : 'btn-outline'}>Bank Soal</a>
+          <a href={`/akademik?semester=${selectedSemester}&tab=tugas`} class={activeTab === 'tugas' ? 'btn-mint' : 'btn-outline'}>Tugas dan Jadwal</a>
+        </div>
+
+        {(() => {
+          const filtered = (allSemesterMeetings ?? []).filter((m: any) => {
+            if (activeTab === 'bank-materi') return Boolean(m.material_url || m.summary);
+            if (activeTab === 'bank-soal') return Boolean(m.quiz_url);
+            return Boolean(m.assignment_info || m.schedule_update);
+          });
+
+          const headingMap: Record<string, string> = {
+            'bank-materi': `Bank Materi Semester ${selectedSemester}`,
+            'bank-soal': `Bank Soal Semester ${selectedSemester}`,
+            'tugas': `Tugas dan Jadwal Kelas Semester ${selectedSemester}`
+          };
+
+          return (
+            <div>
+              <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.45rem;margin:0 0 1rem;">
+                {headingMap[activeTab]}
+              </h2>
+
+              {filtered.length === 0 ? (
+                <div class="grid-card" style="text-align:center !important;padding:2.25rem;">
+                  <p style="margin:0;font-weight:800;">Belum ada data pada {headingMap[activeTab]}.</p>
+                  <p style="margin:0.4rem 0 0;font-size:13px;color:#64748B;">
+                    Buka salah satu folder mata kuliah untuk mengisi materi, bank soal, atau info tugas pertemuan.
+                  </p>
+                </div>
+              ) : (
+                <div class="grid grid-2">
+                  {filtered.map((item: any) => (
+                    <article class="grid-card">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                        <span class="pill-badge-lime">{item.courses?.title || 'Mata Kuliah'} • P{item.meeting_number}</span>
+                        <span class="pill-badge-yellow">{item.curation_status === 'approved' ? 'Terkurasi' : 'Pending'}</span>
+                      </div>
+                      <h3 style="margin:0.75rem 0 0.35rem;font-size:1.05rem;font-weight:800;">{item.topic}</h3>
+
+                      {activeTab === 'bank-materi' && (
+                        <>
+                          {item.summary && <p style="font-size:13px;color:#475569;margin:0 0 0.85rem;line-height:1.55;">{item.summary}</p>}
+                          {item.material_url && (
+                            <a href={item.material_url} target="_blank" rel="noopener noreferrer" class="btn-mint" style="padding:0.45rem 1rem;font-size:12px;">
+                              Buka Materi ↗
+                            </a>
+                          )}
+                        </>
+                      )}
+
+                      {activeTab === 'bank-soal' && item.quiz_url && (
+                        <div style="margin-top:0.65rem;">
+                          <a href={item.quiz_url} target="_blank" rel="noopener noreferrer" class="btn-mint" style="padding:0.45rem 1rem;font-size:12px;">
+                            Buka Bank Soal ↗
+                          </a>
+                        </div>
+                      )}
+
+                      {activeTab === 'tugas' && (
+                        <div style="margin-top:0.5rem;display:flex;flex-direction:column;gap:0.5rem;">
+                          {item.assignment_info && (
+                            <div style="padding:0.6rem 0.85rem;border-radius:0.75rem;background:#FEF9C3;border:1px solid #0B1220;font-size:13px;">
+                              <strong>Tugas:</strong> {item.assignment_info}
+                            </div>
+                          )}
+                          {item.schedule_update && (
+                            <div style="padding:0.6rem 0.85rem;border-radius:0.75rem;background:#EDE9FE;border:1px solid #0B1220;font-size:13px;">
+                              <strong>Jadwal:</strong> {item.schedule_update}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </div>
+    ) : activeTab === 'cpmk' ? (
       /* TAB EVALUASI CPMK */
       <div style="margin-top:1.5rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1.5rem;">
         <div class="mint-layer-card">

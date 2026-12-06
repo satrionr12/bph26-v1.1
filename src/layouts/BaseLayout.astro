@@ -79,12 +79,28 @@ const isBphOrPjmk = Boolean(user && nonMemberRoles.length > 0);
                   <div class="dd-title">Learning Center</div>
                   <div class="dd-sub">Folder Mata Kuliah & 14 Pertemuan</div>
                 </a>
+                <a href="/akademik?tab=bank-materi">
+                  <div class="dd-title">Bank Materi</div>
+                  <div class="dd-sub">Ringkasan, Slide & Modul Kuliah</div>
+                </a>
+                <a href="/akademik?tab=bank-soal">
+                  <div class="dd-title">Bank Soal</div>
+                  <div class="dd-sub">Latihan Soal & Pembahasan</div>
+                </a>
+                <a href="/akademik?tab=tugas">
+                  <div class="dd-title">Tugas dan Jadwal</div>
+                  <div class="dd-sub">Info Tugas & Perubahan Jadwal Kelas</div>
+                </a>
                 <a href="/tradeoff-mk">
                   <div class="dd-title">Trade-Off MK</div>
                   <div class="dd-sub">Tukar Skill & Peer Learning</div>
                 </a>
               </div>
             </div>
+
+            <button type="button" class="nav-pill-item open-bioference-modal">
+              Bioference
+            </button>
 
             {!user ? (
               /* === NAVBAR PUBLIK (SEBELUM LOGIN) === */
@@ -165,8 +181,24 @@ const isBphOrPjmk = Boolean(user && nonMemberRoles.length > 0);
             </a>
             <a href="/akademik">
               <div>Learning Center</div>
-              <div>Materi 14 Pertemuan & Evaluasi CPMK</div>
+              <div>Folder Mata Kuliah & 14 Pertemuan</div>
             </a>
+            <a href="/akademik?tab=bank-materi">
+              <div>Bank Materi</div>
+              <div>Kumpulan modul & slide perkuliahan</div>
+            </a>
+            <a href="/akademik?tab=bank-soal">
+              <div>Bank Soal</div>
+              <div>Latihan soal & persiapan evaluasi</div>
+            </a>
+            <a href="/akademik?tab=tugas">
+              <div>Tugas dan Jadwal</div>
+              <div>Daftar tugas & info perubahan jadwal</div>
+            </a>
+            <button type="button" class="open-bioference-modal" style="width:100%;text-align:left;padding:0.85rem 1rem;border-radius:1rem;border:1.5px solid #0B1220;background:#FFFFFF;cursor:pointer;">
+              <div style="font-weight:800;font-size:14px;color:#0B1220;">Bioference</div>
+              <div style="font-size:12px;color:#475569;margin-top:2px;">Ruang konferensi & kelas daring</div>
+            </button>
             <a href="/tradeoff-mk">
               <div>Trade-Off MK</div>
               <div>Peer learning & kolaborasi belajar</div>
@@ -242,6 +274,43 @@ const isBphOrPjmk = Boolean(user && nonMemberRoles.length > 0);
       document.addEventListener('click', () => {
         document.querySelectorAll('.nav-dropdown').forEach((el) => el.classList.remove('open'));
       });
+    
+      // Modal Pop-up Bioference
+      const bioBackdrop = document.getElementById("bioference-modal-backdrop");
+      const closeBioBtn = document.getElementById("close-bioference-modal-btn");
+      document.querySelectorAll(".open-bioference-modal").forEach((el) => {
+        el.addEventListener("click", (e) => {
+          e.preventDefault();
+          closeDrawer();
+          bioBackdrop?.classList.remove("hidden");
+          document.body.style.overflow = "hidden";
+        });
+      });
+      const closeBioModal = () => {
+        bioBackdrop?.classList.add("hidden");
+        document.body.style.overflow = "";
+      };
+      closeBioBtn?.addEventListener("click", closeBioModal);
+      bioBackdrop?.addEventListener("click", (e) => { if (e.target === bioBackdrop) closeBioModal(); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeBioModal(); });
+
     </script>
+  
+    <!-- Modal Pop-Up Bioference -->
+    <div id="bioference-modal-backdrop" class="hidden" style="position:fixed;inset:0;z-index:70;background:rgba(11,18,32,0.6);display:flex;align-items:center;justify-content:center;padding:1.25rem;">
+      <div class="mint-layer-card" style="max-width:26rem;width:100%;text-align:center !important;padding:1.85rem 1.5rem;">
+        <span class="pill-badge-lime">BIOFERENCE • COMING SOON</span>
+        <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.35rem;margin:0.85rem 0 0.5rem;color:#0B1220;">
+          Informasi Layanan
+        </h2>
+        <p style="font-size:14px;line-height:1.6;color:#334155;margin:0 0 1.35rem;">
+          layanan ini sedang dalam tahap pengembangan dan dijadwalkan rilis pada februari 2027
+        </p>
+        <button id="close-bioference-modal-btn" type="button" class="btn-mint" style="width:100%;">
+          Tutup
+        </button>
+      </div>
+    </div>
+
   </body>
 </html>
