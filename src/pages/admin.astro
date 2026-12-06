@@ -23,9 +23,15 @@ const isBendahara = isKetua || normRoles.some((r) => r.includes('bendahara'));
 const isSekretaris = isKetua || normRoles.some((r) => r.includes('sekretaris'));
 const isModerasiMenfess = isKetua || normRoles.some((r) => r.includes("pdd"));
 
-if (Astro.request.method === "POST" && isModerasiMenfess) {
+
+const isPjmkRole = isKetua || normRoles.some((r) => r.includes("pjmk") || r.includes("akademik"));
+const isPddRole = isKetua || normRoles.some((r) => r.includes("pdd"));
+
+if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
-  if (form.get("action") === "delete_menfess") {
+  const action = String(form.get("action") || "");
+
+  if (action === "delete_menfess" && isModerasiMenfess) {
     const menfessId = String(form.get("menfess_id") || "");
     if (menfessId) {
       const sb = createSupabaseAdminClient();
@@ -33,7 +39,93 @@ if (Astro.request.method === "POST" && isModerasiMenfess) {
       return Astro.redirect("/admin");
     }
   }
+
+  if (action === "publish_pjmk_material" && isPjmkRole) {
+    const courseId = String(form.get("course_id") || "").trim();
+    const meetingNumber = Number(form.get("meeting_number") || 1);
+    const topic = String(form.get("topic") || "").trim();
+    const summary = String(form.get("summary") || "").trim();
+    const materialUrl = String(form.get("material_url") || "").trim();
+    const quizUrl = String(form.get("quiz_url") || "").trim();
+    const scheduleUpdate = String(form.get("schedule_update") || "").trim();
+    const assignmentInfo = String(form.get("assignment_info") || "").trim();
+
+    if (courseId && topic) {
+      const sb = createSupabaseAdminClient();
+      await sb.from("course_meetings").upsert(
+        {
+          course_id: courseId,
+          meeting_number: meetingNumber,
+          topic,
+          summary,
+          material_url: materialUrl || null,
+          quiz_url: quizUrl || null,
+          schedule_update: scheduleUpdate || null,
+          assignment_info: assignmentInfo || null,
+          curation_status: "approved",
+          submitted_by: profile.id,
+          curated_by: profile.id,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: "course_id,meeting_number" }
+      );
+      return Astro.redirect("/admin?saved=pjmk");
+    }
+  }
+
+  if (action === "publish_pdd_article" && isPddRole) {
+    const title = String(form.get("article_title") || "").trim();
+    const category = String(form.get("article_category") || "PUBLIKASI PDD").trim().toUpperCase();
+    const body = String(form.get("article_body") || "").trim();
+    const mediaUrl = String(form.get("article_media_url") || "").trim();
+
+    if (title && body) {
+      const sb = createSupabaseAdminClient();
+      const formattedContent = `📰 ${title}\n\n${body}${mediaUrl ? `\n\n🔗 Lampiran / Dokumentasi: ${mediaUrl}` : ""}`;
+      await sb.from("posts").insert({
+        author_id: profile.id,
+        author_name: profile.full_name,
+        author_role: `PDD • ${category}`,
+        content: formattedContent
+      });
+      return Astro.redirect("/admin?saved=pdd");
+    }
+  }
+
+  if (action === "delete_pdd_article" && isPddRole) {
+    const postId = String(form.get("post_id") || "").trim();
+    if (postId) {
+      const sb = createSupabaseAdminClient();
+      await sb.from("posts").delete().eq("id", postId);
+      return Astro.redirect("/admin");
+    }
+  }
 }
+
+let allCourses: any[] = [];
+let recentMeetings: any[] = [];
+if (isPjmkRole) {
+  const sb = createSupabaseAdminClient();
+  const [cRes, mRes] = await Promise.all([
+    sb.from("courses").select("id, title, code, semester").order("semester", { ascending: true }).order("title", { ascending: true }),
+    sb.from("course_meetings").select("id, meeting_number, topic, schedule_update, assignment_info, updated_at, courses(title, code)").order("updated_at", { ascending: false }).limit(8)
+  ]);
+  allCourses = cRes.data || [];
+  recentMeetings = mRes.data || [];
+}
+
+let recentArticles: any[] = [];
+if (isPddRole) {
+  const sb = createSupabaseAdminClient();
+  const { data: aRows } = await sb
+    .from("posts")
+    .select("*")
+    .ilike("author_role", "%PDD%")
+    .order("created_at", { ascending: false })
+    .limit(6);
+  recentArticles = aRows || [];
+}
+
 
 let recentMenfess: any[] = [];
 if (isModerasiMenfess) {
@@ -150,23 +242,157 @@ const _resolvedRoleTitle = _specificBphRoles.length > 0
         </div>
       )}
 
-      {isAkademikOrPjmk && (
-        <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
-          <div>
-            <span class="pill-badge-lime">AKADEMIK • PJMK • PDD</span>
-            <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
-              Kurasi Materi, Jadwal & Room Zoom
-            </h2>
-            <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
-              Setujui bank materi 14 pertemuan, umumkan perubahan jadwal/tugas kuliah, dan pesan room Bioference.
-            </p>
+      
+      {isPjmkRole && (
+        <div class="grid-card" style="grid-column:1 / -1;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:1rem;">
+            <div>
+              <span class="pill-badge-lime">PANEL KERJA PJMK & AKADEMIK • 38 MAHASISWA</span>
+              <h2 style="font-size:1.25rem;font-weight:800;margin:0.55rem 0 0.25rem;">
+                Publikasi Materi Learning Center, Jadwal MK & Tugas
+              </h2>
+              <p style="font-size:13px;color:#475569;margin:0;">
+                Materi, pembaruan jadwal kuliah, dan info tugas yang dikirim di sini langsung terbit di halaman Learning Center untuk seluruh 38 mahasiswa Kelas A & B.
+              </p>
+            </div>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <a href="/akademik" class="btn-mint">Buka Learning Center →</a>
+              <a href="/bioference" class="btn-outline" style="padding:0.55rem 0.95rem;border-radius:999px;font-weight:700;font-size:13px;border:2px solid #0B1220;text-decoration:none;color:#0B1220;">Room Zoom</a>
+            </div>
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:0.6rem;">
-            <a href="/akademik" class="btn-mint">Kurasi Akademik →</a>
-            <a href="/bioference" class="btn-outline">Room Zoom</a>
-          </div>
+
+          <form method="POST" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0.9rem;margin-top:1rem;">
+            <input type="hidden" name="action" value="publish_pjmk_material" />
+            <div>
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Mata Kuliah</label>
+              <select name="course_id" required style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;background:#fff;font-size:13.5px;">
+                <option value="">-- Pilih Mata Kuliah --</option>
+                {allCourses.map((c: any) => (
+                  <option value={c.id}>[Smt {c.semester || 1}] {c.title}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Pertemuan Ke- (1–14)</label>
+              <select name="meeting_number" required style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;background:#fff;font-size:13.5px;">
+                {Array.from({ length: 14 }, (_, i) => i + 1).map((num) => (
+                  <option value={num}>Pertemuan {num}</option>
+                ))}
+              </select>
+            </div>
+            <div style="grid-column:1 / -1;">
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Judul Topik / Materi Perkuliahan</label>
+              <input type="text" name="topic" required placeholder="Contoh: Struktur & Replikasi DNA Prokariotik" style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;font-size:13.5px;" />
+            </div>
+            <div style="grid-column:1 / -1;">
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Ringkasan / Artikel Materi (Tampil di Learning Center)</label>
+              <textarea name="summary" rows="4" placeholder="Tulis ringkasan materi, poin penting kuliah, atau catatan pembahasan untuk 38 mahasiswa..." style="width:100%;padding:0.75rem 0.85rem;border:2px solid #0B1220;border-radius:12px;font-size:13.5px;"></textarea>
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Link Slide / Modul PDF (Opsional)</label>
+              <input type="url" name="material_url" placeholder="https://drive.google.com/..." style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;font-size:13.5px;" />
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Link Kuis / Latihan (Opsional)</label>
+              <input type="url" name="quiz_url" placeholder="https://..." style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;font-size:13.5px;" />
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Update Jadwal / Ruangan MK (Opsional)</label>
+              <input type="text" name="schedule_update" placeholder="Contoh: Pindah ke Kamis 13.00 WIB / Zoom Bioference" style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;font-size:13.5px;" />
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Info Tugas & Deadline (Opsional)</label>
+              <input type="text" name="assignment_info" placeholder="Contoh: Resume 2 halaman dikumpulkan Jumat 23.59" style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;font-size:13.5px;" />
+            </div>
+            <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
+              <button type="submit" class="btn-mint">Terbitkan ke Learning Center →</button>
+            </div>
+          </form>
+
+          {recentMeetings.length > 0 && (
+            <div style="margin-top:1.35rem;padding-top:1rem;border-top:2px dashed #CBD5E1;">
+              <p style="font-size:12px;font-weight:800;color:#475569;margin:0 0 0.65rem;">RIWAYAT UPDATE MATERI & JADWAL TERBARU:</p>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0.75rem;">
+                {recentMeetings.map((m: any) => (
+                  <div style="padding:0.75rem 0.9rem;border:2px solid #0B1220;border-radius:14px;background:#F8FAFC;">
+                    <span class="pill-badge-yellow" style="font-size:11px;">{m.courses?.title || "Mata Kuliah"} • P{m.meeting_number}</span>
+                    <p style="font-weight:800;font-size:13.5px;margin:0.45rem 0 0.2rem;color:#0B1220;">{m.topic}</p>
+                    {m.schedule_update && <p style="font-size:12px;color:#0044CC;margin:0.15rem 0;">🕒 {m.schedule_update}</p>}
+                    {m.assignment_info && <p style="font-size:12px;color:#B45309;margin:0.15rem 0;">📝 {m.assignment_info}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
+
+      {isPddRole && (
+        <div class="grid-card" style="grid-column:1 / -1;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:1rem;">
+            <div>
+              <span class="pill-badge-yellow">PANEL KERJA PDD • TERBIT KE HOMEPAGE</span>
+              <h2 style="font-size:1.25rem;font-weight:800;margin:0.55rem 0 0.25rem;">
+                Publikasi Artikel & Berita Angkatan
+              </h2>
+              <p style="font-size:13px;color:#475569;margin:0;">
+                Tulis liputan kegiatan, artikel edukasi, atau rilis informasi Biophoriast. Artikel langsung tampil otomatis di Homepage untuk seluruh 38 mahasiswa.
+              </p>
+            </div>
+            <a href="/" class="btn-mint">Lihat di Homepage →</a>
+          </div>
+
+          <form method="POST" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0.9rem;margin-top:1rem;">
+            <input type="hidden" name="action" value="publish_pdd_article" />
+            <div style="grid-column:span 2;">
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Judul Artikel / Berita</label>
+              <input type="text" name="article_title" required placeholder="Contoh: Dokumentasi Praktikum Mikrobiologi Dasar Pekan Ini" style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;font-size:13.5px;" />
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Kategori Rubrik</label>
+              <select name="article_category" style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;background:#fff;font-size:13.5px;">
+                <option value="LIPUTAN KEGIATAN">Liputan Kegiatan</option>
+                <option value="ARTIKEL BIOTEK">Artikel Bioteknologi</option>
+                <option value="PENGUMUMAN ANGKATAN">Pengumuman Angkatan</option>
+                <option value="DOKUMENTASI">Dokumentasi & Galeri</option>
+              </select>
+            </div>
+            <div style="grid-column:1 / -1;">
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Isi Artikel</label>
+              <textarea name="article_body" rows="4" required placeholder="Tulis isi artikel lengkap yang akan tampil di beranda Biophoriast Space..." style="width:100%;padding:0.75rem 0.85rem;border:2px solid #0B1220;border-radius:12px;font-size:13.5px;"></textarea>
+            </div>
+            <div style="grid-column:1 / -1;">
+              <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Tautan Foto / Drive Dokumentasi (Opsional)</label>
+              <input type="url" name="article_media_url" placeholder="https://drive.google.com/..." style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;font-size:13.5px;" />
+            </div>
+            <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
+              <button type="submit" class="btn-mint">Publikasikan Artikel ke Homepage →</button>
+            </div>
+          </form>
+
+          {recentArticles.length > 0 && (
+            <div style="margin-top:1.35rem;padding-top:1rem;border-top:2px dashed #CBD5E1;">
+              <p style="font-size:12px;font-weight:800;color:#475569;margin:0 0 0.65rem;">ARTIKEL PDD TERBIT DI HOMEPAGE:</p>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0.75rem;">
+                {recentArticles.map((art: any) => (
+                  <div style="padding:0.8rem 0.95rem;border:2px solid #0B1220;border-radius:14px;background:#F8FAFC;display:flex;flex-direction:column;justify-content:space-between;gap:0.5rem;">
+                    <div>
+                      <span class="pill-badge-lime" style="font-size:11px;">{art.author_role}</span>
+                      <p style="font-size:13px;color:#0B1220;margin:0.45rem 0 0;white-space:pre-line;">{String(art.content || "").slice(0, 140)}...</p>
+                    </div>
+                    <form method="POST" style="margin:0;text-align:right;">
+                      <input type="hidden" name="action" value="delete_pdd_article" />
+                      <input type="hidden" name="post_id" value={art.id} />
+                      <button type="submit" style="background:#FEE2E2;color:#991B1B;border:1.5px solid #991B1B;border-radius:8px;padding:0.25rem 0.6rem;font-size:11.5px;font-weight:700;cursor:pointer;">Hapus Artikel</button>
+                    </form>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
     </div>
 
     <!-- Matriks 38 Mahasiswa: Eksklusif Hanya Untuk Ketua Angkatan -->
