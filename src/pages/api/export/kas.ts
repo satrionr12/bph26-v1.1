@@ -82,6 +82,11 @@ export const GET: APIRoute = async ({ cookies, url }) => {
 
   for (const tx of txs || []) {
     if (tx.student_id && !allowedIds.has(String(tx.student_id))) continue;
+    if (!tx.student_id && targetClass !== "ALL") {
+      const txScope = String(tx.class_scope || tx.class_name || tx.category || tx.description || "").toUpperCase();
+      const otherClass = targetClass === "A" ? "KELAS B" : "KELAS A";
+      if (txScope.includes(otherClass)) continue;
+    }
     lines.push(
       `"${tx.tx_date || '-'}","${tx.tx_type || '-'}","${tx.category || '-'}","${String(tx.description || '').replace(
         /"/g,
