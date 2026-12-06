@@ -2,14 +2,19 @@
 import BaseLayout from '@layouts/BaseLayout.astro';
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@lib/supabase';
 
-let admin: any; try { admin = createSupabaseAdminClient(); } catch { admin = createSupabaseServerClient(); }
+let db: any;
+try {
+  db = createSupabaseAdminClient();
+} catch {
+  db = createSupabaseServerClient();
+}
+
 let createdKey = '';
 let errMsg = '';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const message = String(form.get('message') || '').trim();
-  
 
   if (!message) {
     errMsg = 'Tuliskan aspirasi, gagasan, atau kritikmu terlebih dahulu.';
@@ -17,12 +22,13 @@ if (Astro.request.method === 'POST') {
     const randNum = Math.floor(1000 + Math.random() * 9000);
     const uniqueKey = `BIO-RUAS-${randNum}`;
 
-    const { error } = await admin.from('tickets').insert({
+    const { error } = await db.from('tickets').insert({
       unique_key: uniqueKey,
       source_type: 'RUAS',
       category_badge: 'RUAS (Aspirasi)',
       summary: message,
-      current_step: 1, status: 'Diterima'
+      current_step: 1,
+      status: 'Diterima'
     });
 
     if (error) {
@@ -48,9 +54,9 @@ const letterBlocks = [
 ];
 ---
 
-<BaseLayout title="RUAS, Ruang Aspirasi Biophoriast" activeNav="ruas" theme="grid">
+<BaseLayout title="RUAS, Ruang Aspirasi Biophoriast" activeNav="voice" theme="grid">
   <section style="max-width:72rem;margin:0 auto;">
-    <!-- Hero 2 Kolom sesuai Referensi -->
+    <!-- Hero 2 Kolom -->
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:2rem;align-items:center;padding:1.5rem 0 2.5rem;">
       <div>
         <span class="btn-outline" style="cursor:default;font-size:11px;letter-spacing:0.05em;">
@@ -68,10 +74,15 @@ const letterBlocks = [
           Your Sound Matter, sampaikan gagasan, kritik, dan suaramu secara bebas, aman, dan bermakna.
         </p>
 
-        <a href="#form-ruas" class="btn-mint" style="padding:0.8rem 1.65rem;font-size:14px;">
-          <span>let's gaww</span>
-          <span style="display:inline-flex;align-items:center;justify-content:center;width:1.35rem;height:1.35rem;border-radius:9999px;background:#0B1220;color:#FFFFFF;font-size:11px;">→</span>
-        </a>
+        <div style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center;">
+          <a href="#form-ruas" class="btn-mint" style="padding:0.8rem 1.65rem;font-size:14px;">
+            <span>let's gaww</span>
+            <span style="display:inline-flex;align-items:center;justify-content:center;width:1.35rem;height:1.35rem;border-radius:9999px;background:#0B1220;color:#FFFFFF;font-size:11px;">→</span>
+          </a>
+          <a href="#lacak-ruas" class="btn-outline" style="padding:0.8rem 1.25rem;font-size:13px;">
+            Pantau Progress Tiket ↗
+          </a>
+        </div>
       </div>
 
       <!-- Ilustrasi Balok Huruf BiopHorIast -->
@@ -101,12 +112,27 @@ const letterBlocks = [
       </div>
 
       {createdKey && (
-        <div style="margin-bottom:1.2rem;padding:1rem;border-radius:1rem;background:#DCFCE7;border:1.5px solid #0B1220;">
-          <div style="font-weight:800;font-size:13.5px;color:#14532D;">✔ Aspirasi berhasil dikirim!</div>
-          <div style="margin-top:0.35rem;font-size:13px;">
-            Simpan Unique Key: <span class="pill-badge-lime">{createdKey}</span>{" "}
-            <a href={`/progress?key=${createdKey}`} style="font-weight:800;color:#0044CC;text-decoration:underline;margin-left:0.4rem;">
-              Cek Progress →
+        <div style="margin-bottom:1.25rem;padding:1.15rem;border-radius:1rem;background:#DCFCE7;border:2px solid #0B1220;">
+          <div style="font-weight:800;font-size:14px;color:#14532D;">
+            ✔ Aspirasi berhasil dikirim secara anonim!
+          </div>
+          <p style="margin:0.4rem 0 0.75rem;font-size:13px;color:#166534;">
+            Simpan <strong>Unique Key</strong> di bawah ini untuk memantau tahapan tindak lanjut dari pengurus:
+          </p>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.65rem;">
+            <span id="ruas-unique-key" class="pill-badge-lime" style="font-size:14px;padding:0.4rem 1rem;font-family:monospace;">
+              {createdKey}
+            </span>
+            <button
+              type="button"
+              id="copy-ruas-key-btn"
+              class="btn-outline"
+              style="padding:0.4rem 0.9rem;font-size:12px;"
+            >
+              Salin Kode
+            </button>
+            <a href={`/progress?key=${createdKey}`} class="btn-mint" style="padding:0.45rem 1rem;font-size:12px;">
+              Pantau Progress Sekarang →
             </a>
           </div>
         </div>
@@ -119,13 +145,12 @@ const letterBlocks = [
       )}
 
       <form method="POST" style="display:flex;flex-direction:column;gap:0.95rem;">
-
         <div>
           <label for="message">Isi Aspirasi</label>
           <textarea
             id="message"
             name="message"
-            rows="5"
+            rows="6"
             placeholder="Tuliskan paragraf panjang aspirasimu di sini..."
             class="neo-input"
             required
@@ -137,5 +162,40 @@ const letterBlocks = [
         </button>
       </form>
     </div>
+
+    <!-- Kotak Pantau Progress Tiket RUAS Langsung -->
+    <div id="lacak-ruas" class="grid-card" style="max-width:48rem;margin:1.75rem auto 0;">
+      <span class="pill-badge-yellow">PANTAU PROGRESS RUAS</span>
+      <h3 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.25rem;margin:0.65rem 0 0.35rem;">
+        Sudah Punya Unique Key Tiket RUAS?
+      </h3>
+      <p style="font-size:13px;color:#475569;margin:0 0 1rem;">
+        Masukkan kode tiketmu (misalnya <code>BIO-RUAS-1234</code>) untuk langsung melihat timeline tindak lanjut bertahap.
+      </p>
+      <form method="GET" action="/progress" style="display:flex;flex-wrap:wrap;gap:0.65rem;">
+        <input
+          type="text"
+          name="key"
+          placeholder="Masukkan kode BIO-RUAS-XXXX..."
+          class="neo-input"
+          style="flex:1;min-width:210px;text-transform:uppercase;font-weight:700;"
+          required
+        />
+        <button type="submit" class="btn-mint">Pantau Progress →</button>
+      </form>
+    </div>
   </section>
+
+  <script>
+    const copyBtn = document.getElementById('copy-ruas-key-btn');
+    const keyEl = document.getElementById('ruas-unique-key');
+    copyBtn?.addEventListener('click', async () => {
+      const text = keyEl?.textContent?.trim() || '';
+      if (text) {
+        await navigator.clipboard.writeText(text);
+        copyBtn.textContent = '✔ Tersalin!';
+        setTimeout(() => { copyBtn.textContent = 'Salin Kode'; }, 2000);
+      }
+    });
+  </script>
 </BaseLayout>
