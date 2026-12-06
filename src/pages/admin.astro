@@ -21,7 +21,7 @@ const isKosma = isKetua || normRoles.some((r) => r.includes('kosma'));
 const isHumas = isKetua || normRoles.some((r) => r.includes('humas'));
 const isBendahara = isKetua || normRoles.some((r) => r.includes('bendahara'));
 const isSekretaris = isKetua || normRoles.some((r) => r.includes('sekretaris'));
-const isModerasiMenfess = isKetua || isHumas || normRoles.some((r) => r.includes("pdd"));
+const isModerasiMenfess = isKetua || normRoles.some((r) => r.includes("pdd"));
 
 if (Astro.request.method === "POST" && isModerasiMenfess) {
   const form = await Astro.request.formData();
@@ -194,9 +194,9 @@ if (isKetua) {
       <div class="grid-card" style="margin-top:2rem;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:1rem;">
           <div>
-            <span class="pill-badge-yellow">MODERASI PDD • HUMAS • KETUA</span>
+            <span class="pill-badge-yellow">INBOX MENFESS • KHUSUS PDD & KETUA ANGKATAN</span>
             <h2 style="font-size:1.25rem;font-weight:800;margin:0.5rem 0 0;">
-              Pantauan Kiriman & Foto Menfess
+              Kotak Masuk Menfess & Lampiran Foto (Siap Konten IG)
             </h2>
           </div>
           <a href="/voice/menfess" class="btn-outline">Buka Halaman Menfess ↗</a>
@@ -219,11 +219,18 @@ if (isKetua) {
                     />
                   )}
                 </div>
-                <form method="POST" style="margin:0;">
-                  <input type="hidden" name="action" value="delete_menfess" />
+                <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+                  {m.image_url && (
+                    <a href={m.image_url} download target="_blank" rel="noopener noreferrer" class="btn-mint" style="padding:0.35rem 0.85rem;font-size:11.5px;">
+                      Unduh Foto ↗
+                    </a>
+                  )}
+                  <form method="POST" style="margin:0;">
+                    <input type="hidden" name="action" value="delete_menfess" />
                   <input type="hidden" name="menfess_id" value={m.id} />
-                  <button type="submit" class="btn-danger">Hapus Kiriman</button>
-                </form>
+                  <button type="submit" class="btn-danger">Hapus</button>
+                  </form>
+                </div>
               </div>
             ))}
           </div>

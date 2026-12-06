@@ -55,23 +55,19 @@ if (Astro.request.method === 'POST') {
         recipient,
         message: message || '(Kiriman Foto)',
         image_url: uploadedImageUrl,
-        status: 'published'
+        status: 'pending'
       });
 
       if (insertErr) {
         errMsg = 'Gagal mengirim menfess: ' + insertErr.message;
       } else {
-        infoMsg = 'Menfess berhasil dipublikasikan!';
+        infoMsg = 'Menfess & lampiran foto berhasil dikirim ke Workspace PDD dan Ketua Angkatan!';
       }
     }
   }
 }
 
-const { data: posts } = await db
-  .from('menfess')
-  .select('*')
-  .order('created_at', { ascending: false })
-  .limit(30);
+
 
 function formatWaktu(iso: string) {
   if (!iso) return '';
@@ -171,39 +167,7 @@ function formatWaktu(iso: string) {
       </form>
     </div>
 
-    <!-- Feed Menfess -->
-    <div style="margin-top:2rem;display:flex;flex-direction:column;gap:1.15rem;">
-      {(posts || []).length === 0 ? (
-        <div class="grid-card" style="text-align:center !important;padding:2rem;">
-          <p style="margin:0;font-weight:800;">Belum ada kiriman menfess.</p>
-        </div>
-      ) : (
-        (posts || []).map((item: any) => (
-          <article class="grid-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;">
-              <span class="pill-badge-yellow">To: {item.recipient || 'Angkatan'}</span>
-              <span style="font-size:11.5px;color:#64748B;font-weight:700;">{formatWaktu(item.created_at)}</span>
-            </div>
-            <p style="margin:0.75rem 0 0;font-size:14.5px;line-height:1.65;color:#0B1220;white-space:pre-line;">
-              {item.message}
-            </p>
-            {item.image_url && (
-              <div style="margin-top:0.9rem;">
-                <img
-                  src={item.image_url}
-                  alt="Lampiran Menfess"
-                  loading="lazy"
-                  style="max-width:100%;max-height:380px;border-radius:1rem;border:1.5px solid #0B1220;object-fit:contain;background:#F8FAFC;"
-                />
-              </div>
-            )}
-          </article>
-        ))
-      )}
-    </div>
-  </section>
-
-  <script>
+    <script>
     const photoInput = document.getElementById('photo-input') as HTMLInputElement | null;
     const fileNameEl = document.getElementById('photo-filename');
     const previewEl = document.getElementById('photo-preview') as HTMLImageElement | null;
