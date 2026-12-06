@@ -130,7 +130,7 @@ const shortCode = `${selectedSemester}${(profile.class_name || 'A').slice(-1).to
 const nonMemberRole = (Array.isArray(profile.roles) ? profile.roles : []).find((r: string) => r.toLowerCase() !== 'member') || 'Mahasiswa Angkatan';
 ---
 
-<BaseLayout title="Learning Center — Biophoriast Space" activeNav="akademik" theme="grid">
+<BaseLayout title="Learning Center, Biophoriast Space" activeNav="akademik" theme="grid">
   <section style="max-width:74rem;margin:0 auto;">
     <!-- Header Banner Identitas seperti Referensi -->
     <div class="mint-layer-card" style="padding:1.25rem 1.5rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;">
@@ -319,7 +319,7 @@ const nonMemberRole = (Array.isArray(profile.roles) ? profile.roles : []).find((
 
         <div class="mint-layer-card">
           <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.75rem;margin:0 0 0.45rem;">
-            {activeCourse.title} — Pertemuan {selectedMeetingNum}
+            {activeCourse.title}, Pertemuan {selectedMeetingNum}
           </h1>
           <p style="font-size:13.5px;color:#475569;margin:0 0 0.9rem;">
             Materi, bank soal, dan info tugas pertemuan {selectedMeetingNum} yang dikurasi pengurus akademik.

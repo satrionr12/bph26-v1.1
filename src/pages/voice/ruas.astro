@@ -48,7 +48,7 @@ const letterBlocks = [
 ];
 ---
 
-<BaseLayout title="RUAS — Ruang Aspirasi Biophoriast" activeNav="ruas" theme="grid">
+<BaseLayout title="RUAS, Ruang Aspirasi Biophoriast" activeNav="ruas" theme="grid">
   <section style="max-width:72rem;margin:0 auto;">
     <!-- Hero 2 Kolom sesuai Referensi -->
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:2rem;align-items:center;padding:1.5rem 0 2.5rem;">
@@ -65,7 +65,7 @@ const letterBlocks = [
         </h1>
 
         <p style="font-size:15px;line-height:1.65;color:#475569;max-width:28rem;margin:0 0 1.5rem;">
-          Your Sound Matter — sampaikan gagasan, kritik, dan suaramu secara bebas, aman, dan bermakna.
+          Your Sound Matter, sampaikan gagasan, kritik, dan suaramu secara bebas, aman, dan bermakna.
         </p>
 
         <a href="#form-ruas" class="btn-mint" style="padding:0.8rem 1.65rem;font-size:14px;">
@@ -88,18 +88,23 @@ const letterBlocks = [
 
     <!-- Form Aspirasi RUAS -->
     <div id="form-ruas" class="mint-layer-card" style="max-width:48rem;margin:0 auto;">
-      <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.45rem;margin:0 0 0.35rem;">
-        Kirim Aspirasi Anonim
-      </h2>
-      <p style="font-size:13px;color:#475569;margin:0 0 1.2rem;">
-        Identitas pengirim 100% anonim. Aspirasi masuk langsung ke kotak masuk Kosma A, Kosma B, Humas, dan Ketua Angkatan.
-      </p>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem;">
+        <div>
+          <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.65rem;margin:0;">
+            Sampaikan Aspirasi
+          </h2>
+          <p style="font-size:13.5px;color:#475569;margin:0.4rem 0 0;">
+            Absolutely anonym, bebaskan pikiranmu:
+          </p>
+        </div>
+        <a href="/" class="btn-outline">← Kembali</a>
+      </div>
 
       {createdKey && (
         <div style="margin-bottom:1.2rem;padding:1rem;border-radius:1rem;background:#DCFCE7;border:1.5px solid #0B1220;">
           <div style="font-weight:800;font-size:13.5px;color:#14532D;">✔ Aspirasi berhasil dikirim!</div>
           <div style="margin-top:0.35rem;font-size:13px;">
-            Simpan Unique Key: <span class="pill-badge-lime">{createdKey}</span>{' '}
+            Simpan Unique Key: <span class="pill-badge-lime">{createdKey}</span>{" "}
             <a href={`/progress?key=${createdKey}`} style="font-weight:800;color:#0044CC;text-decoration:underline;margin-left:0.4rem;">
               Cek Progress →
             </a>
@@ -116,12 +121,12 @@ const letterBlocks = [
       <form method="POST" style="display:flex;flex-direction:column;gap:0.95rem;">
 
         <div>
-          <label for="message">Isi Aspirasi / Gagasan / Kritik</label>
+          <label for="message">Isi Aspirasi</label>
           <textarea
             id="message"
             name="message"
             rows="5"
-            placeholder="Tuliskan aspirasi atau masukanmu secara jelas..."
+            placeholder="Tuliskan paragraf panjang aspirasimu di sini..."
             class="neo-input"
             required
           ></textarea>
