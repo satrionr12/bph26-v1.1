@@ -206,8 +206,8 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           <div>
             <label for="student_id">Nama Mahasiswa</label>
             <select id="student_id" name="student_id" required>
-              {(students ?? []).map((s: any) => (
-                <option value={s.id}>{String(s.row_no).padStart(2, '0')}. {s.full_name} ({s.nim})</option>
+              {(students ?? []).map((s: any, idx: number) => (
+                <option value={s.id}>{String(idx + 1).padStart(2, "0")}. {s.full_name} ({s.nim})</option>
               ))}
             </select>
           </div>
@@ -285,7 +285,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           </tr>
         </thead>
         <tbody>
-          {(students ?? []).map((s: any) => {
+          {(students ?? []).map((s: any, idx: number) => {
             const recThisWeek = (weeklyRows ?? []).find((r: any) => r.student_id === s.id && r.week_number === activeWeek);
             const isPaid = Boolean(recThisWeek?.is_paid);
             const paidWeeksSet = new Set(
@@ -296,7 +296,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
 
             return (
               <tr>
-                <td>{String(s.row_no).padStart(2, '0')}</td>
+                <td>{String(idx + 1).padStart(2, "0")}</td>
                 <td><strong>{s.full_name}</strong></td>
                 <td>{s.nim}</td>
                 <td>
