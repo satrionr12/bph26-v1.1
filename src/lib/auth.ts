@@ -39,11 +39,11 @@ export function getPermissions(profile: SessionProfile | null | undefined) {
   const isKetua = Boolean(profile?.roles.some((r) => r.toLowerCase().includes('ketua angkatan')));
   const isKosma = isKetua || hasRole(profile, 'kosma');
   const isBendahara = isKetua || hasRole(profile, 'bendahara');
-  const isSekretaris = isKetua || hasRole(profile, 'sekretaris') || isKosma;
+  const isSekretaris = isKetua || hasRole(profile, 'sekretaris');
   const isPdd = isKetua || hasRole(profile, 'pdd');
   const isHumas = isKetua || hasRole(profile, 'humas');
-  const isPjmk = isKetua || hasRole(profile, 'pjmk') || isKosma;
-  const isKoorAkademik = isKetua || hasRole(profile, 'koor akademik') || isKosma;
+  const isPjmk = isKetua || hasRole(profile, 'pjmk');
+  const isKoorAkademik = isKetua || hasRole(profile, 'koor akademik');
 
   return {
     isKetua,

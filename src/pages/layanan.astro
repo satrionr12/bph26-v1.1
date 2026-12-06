@@ -11,8 +11,8 @@ if (!user || !profile) {
 const rawRoles: string[] = Array.isArray(profile.roles) ? profile.roles : [];
 const normRoles = rawRoles.map((r) => r.toLowerCase().trim());
 
-const isKosmaA = normRoles.some((r) => r.includes('kosma a') || r === 'kosma_a');
-const isKosmaB = normRoles.some((r) => r.includes('kosma b') || r === 'kosma_b');
+const isKosmaA = normRoles.some((r) => r.includes("kosma") && (r.includes("kelas a") || r.endsWith(" a") || r.endsWith("_a")));
+const isKosmaB = normRoles.some((r) => r.includes("kosma") && (r.includes("kelas b") || r.endsWith(" b") || r.endsWith("_b")));
 const isKetua = normRoles.some((r) => r.includes('ketua') || r === 'admin');
 const isHumas = normRoles.some((r) => r.includes('humas'));
 
