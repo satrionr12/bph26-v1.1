@@ -13,8 +13,8 @@ const normRoles = rawRoles.map((r) => r.toLowerCase().trim());
 
 const _cls = String(profile?.class_name || "").trim().toLowerCase();
 const _hasKosma = normRoles.some((r) => r.includes("kosma"));
-const isKosmaA = normRoles.some((r) => r.includes("kosma") && (r.includes("kelas a") || r.endsWith(" a") || r.endsWith("_a"))) || (_hasKosma && (_cls === "kelas a" || _cls === "a"));
-const isKosmaB = normRoles.some((r) => r.includes("kosma") && (r.includes("kelas b") || r.endsWith(" b") || r.endsWith("_b"))) || (_hasKosma && (_cls === "kelas b" || _cls === "b"));
+const isKosmaA = normRoles.some((r) => r.includes("kosma") && (r.includes("kelas a") || r.includes(" a") || r.endsWith("_a"))) || (_hasKosma && (_cls.includes("a") && !_cls.includes("b")));
+const isKosmaB = normRoles.some((r) => r.includes("kosma") && (r.includes("kelas b") || r.includes(" b") || r.endsWith("_b"))) || (_hasKosma && _cls.includes("b")) || (_hasKosma && !isKosmaA);
 const isKetua = normRoles.some((r) => r.includes('ketua') || r === 'admin');
 const isHumas = normRoles.some((r) => r.includes('humas'));
 

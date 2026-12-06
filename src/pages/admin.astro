@@ -118,22 +118,24 @@ const _resolvedRoleTitle = _specificBphRoles.length > 0
         </div>
       )}
 
-      {isBendahara && (
+      {(isBendahara || isKosma) && (
         <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
-            <span class="pill-badge-lime">BPH BENDAHARA</span>
+            <span class="pill-badge-lime">{isBendahara ? "BPH BENDAHARA" : "PANTAUAN KOSMA"}</span>
             <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
-              Administrasi & Kas Kelas
+              {isBendahara ? "Administrasi & Kas Kelas" : "Data & Transparansi Kas Kelas"}
             </h2>
             <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
-              Catat pemasukan dan pengeluaran kas kelas/angkatan, periksa status iuran, serta unduh file laporan kas.
+              {isBendahara
+                ? "Catat pemasukan dan pengeluaran kas kelas/angkatan, periksa status iuran, serta unduh file laporan kas."
+                : "Pantau rekap pemasukan, pengeluaran, status iuran 19 mahasiswa kelasmu, serta unduh laporan kas (.csv)."}
             </p>
           </div>
-          <a href="/kas" class="btn-mint">Kelola Kas Kelas →</a>
+          <a href="/kas" class="btn-mint">{isBendahara ? "Kelola Kas Kelas →" : "Lihat Data Kas →"}</a>
         </div>
       )}
 
-      {isSekretaris && (
+      {(isSekretaris || isKosma) && (
         <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
             <span class="pill-badge-lime">BPH SEKRETARIS</span>
