@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE } from '@lib/auth';
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@lib/supabase';
 
-export const GET: APIRoute = async ({ cookies, url }) => {
+export const GET: APIRoute = async ({ cookies, url, request }) => {
   const { profile } = await getAuthenticatedSession(cookies);
   if (!profile) {
     return new Response('Unauthorized: Silakan login terlebih dahulu.', { status: 401 });
@@ -32,7 +32,13 @@ export const GET: APIRoute = async ({ cookies, url }) => {
     );
   }
 
-  const reqClass = (url.searchParams.get('kelas') || '').toUpperCase();
+  let reqClass = (url.searchParams.get("kelas") || "").trim().toUpperCase();
+  if (!reqClass) {
+    try {
+      const refUrl = new URL(request.headers.get("referer") || "");
+      reqClass = (refUrl.searchParams.get("kelas") || "").trim().toUpperCase();
+    } catch {}
+  }
   const userClass = String(profile.class_name || "").toUpperCase();
   const inferredClass = isBendaharaA || userClass.includes("A") ? "A" : isBendaharaB || userClass.includes("B") ? "B" : "ALL";
   const targetClass = isKetua
@@ -48,10 +54,10 @@ export const GET: APIRoute = async ({ cookies, url }) => {
   ]);
 
   const filteredStudents = (students || []).filter((s: any) => {
-    const cls = String(s.class_name || '').toUpperCase();
-    if (targetClass === 'A') return cls.includes('A');
-    if (targetClass === 'B') return cls.includes('B');
-    return true;
+    const cls = String(s.class_name || "").trim().toUpperCase();
+    if (targetClass === "A") return cls === "A" || cls === "KELAS A";
+    if (targetClass === "B") return cls === "B" || cls === "KELAS B";
+    return cls === "A" || cls === "KELAS A" || cls === "B" || cls === "KELAS B";
   });
 
   const allowedIds = new Set(filteredStudents.map((s: any) => String(s.id)));
