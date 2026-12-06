@@ -8,6 +8,21 @@ const { profile } = await getAuthenticatedSession(Astro.cookies);
 if (!profile) return Astro.redirect('/login');
 
 const perms = getPermissions(profile);
+const rawRoles: string[] = Array.isArray(profile.roles) ? profile.roles : [];
+const normRoles = rawRoles.map((r) => r.toLowerCase().trim());
+const isKetua = normRoles.some((r) => r.includes("ketua") || r === "admin");
+const isBendaharaA = normRoles.some((r) => r.includes("bendahara") && r.includes("a"));
+const isBendaharaB = normRoles.some((r) => r.includes("bendahara") && r.includes("b"));
+const canManageKas = isKetua || isBendaharaA || isBendaharaB || normRoles.some((r) => r.includes("bendahara")) || canManageKas;
+
+const reqClass = (Astro.url.searchParams.get("kelas") || "").toUpperCase();
+const activeClassScope = isKetua
+  ? (reqClass === "A" || reqClass === "B" ? reqClass : "ALL")
+  : isBendaharaA
+  ? "A"
+  : isBendaharaB
+  ? "B"
+  : "ALL";
 const supabase = createSupabaseServerClient(
   Astro.cookies.get(ACCESS_COOKIE)?.value,
   Astro.cookies.get(REFRESH_COOKIE)?.value
@@ -15,7 +30,7 @@ const supabase = createSupabaseServerClient(
 
 const activeWeek = Number(Astro.url.searchParams.get('week') || '1');
 
-if (Astro.request.method === 'POST' && perms.canWriteKas) {
+if (Astro.request.method === 'POST' && canManageKas) {
   const form = await Astro.request.formData();
   const action = String(form.get('action') ?? '');
 
@@ -121,15 +136,32 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
 ---
 
 <BaseLayout title="Kas Kelas & Transparansi Keuangan" profile={profile}>
+  <div style="max-width:74rem;margin:0 auto 1.25rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;padding:1rem 1.25rem;background:#FFFFFF;border:2px solid #0B1220;border-radius:1.25rem;box-shadow:0 4px 0 #0B1220;">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
+      <span class="pill-badge-lime">
+        {activeClassScope === "ALL" ? "SEMUA ANGKATAN (38 MAHASISWA)" : `KHUSUS KELAS ${activeClassScope} (${students.length} MAHASISWA)`}
+      </span>
+      <a href={`/api/export/kas?kelas=${activeClassScope}`} class="btn-mint" style="padding:0.42rem 1rem;font-size:12px;">
+        Download Sheets (.csv) ↓
+      </a>
+    </div>
+    {isKetua && (
+      <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+        <a href={`/kas?week=${activeWeek}&kelas=ALL`} class={activeClassScope === "ALL" ? "btn-mint" : "btn-outline"} style="padding:0.38rem 0.85rem;font-size:12px;">Semua</a>
+        <a href={`/kas?week=${activeWeek}&kelas=A`} class={activeClassScope === "A" ? "btn-mint" : "btn-outline"} style="padding:0.38rem 0.85rem;font-size:12px;">Kelas A</a>
+        <a href={`/kas?week=${activeWeek}&kelas=B`} class={activeClassScope === "B" ? "btn-mint" : "btn-outline"} style="padding:0.38rem 0.85rem;font-size:12px;">Kelas B</a>
+      </div>
+    )}
+  </div>
   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1.25rem;">
     <div>
       <span class="badge">Bendahara &amp; Transparansi Angkatan</span>
       <h1 style="margin:0.25rem 0 0; font-size:1.55rem;">Manajemen Kas Kelas (38 Mahasiswa)</h1>
     </div>
-    <a href="/api/export/kas" class="btn btn-primary">⬇ Download Sheets Data Kas (.CSV)</a>
+    <a href={`/api/export/kas?kelas=${activeClassScope}`} class="btn btn-primary">⬇ Download Sheets Data Kas (.CSV)</a>
   </div>
 
-  {perms.isKosma && !perms.canWriteKas && (
+  {perms.isKosma && !canManageKas && (
     <div class="card" style="background:#eff6ff; border-color:#bfdbfe; margin-bottom:1rem;">
       <strong>Mode Lihat (Read-Only Kosma):</strong> Sesuai hak akses, akun Kosma dapat memantau seluruh rincian kas masuk, kas keluar, dan tunggakan mingguan tanpa akses ubah data.
     </div>
@@ -150,7 +182,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
     </div>
   </div>
 
-  {perms.canWriteKas && (
+  {canManageKas && (
     <div class="grid grid-2" style="margin-bottom:1.5rem;">
       <!-- Form Kas Masuk -->
       <div class="card">
@@ -235,7 +267,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
             <th>NIM</th>
             <th>Status Minggu {activeWeek}</th>
             <th>Minggu Terlewat</th>
-            {perms.canWriteKas && <th>Ubah Centang</th>}
+            {canManageKas && <th>Ubah Centang</th>}
           </tr>
         </thead>
         <tbody>
@@ -265,7 +297,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
                     {missedCount} Minggu Terlewat
                   </strong>
                 </td>
-                {perms.canWriteKas && (
+                {canManageKas && (
                   <td>
                     <form method="POST" style="margin:0;">
                       <input type="hidden" name="action" value="toggle_status" />

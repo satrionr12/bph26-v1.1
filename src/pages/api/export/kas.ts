@@ -1,78 +1,105 @@
 import type { APIRoute } from 'astro';
 import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE } from '@lib/auth';
-import { createSupabaseServerClient } from '@lib/supabase';
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@lib/supabase';
 
-export const GET: APIRoute = async ({ url, cookies }) => {
+export const GET: APIRoute = async ({ cookies, url }) => {
   const { profile } = await getAuthenticatedSession(cookies);
   if (!profile) {
-    return new Response('Unauthorized', { status: 401 });
+    return new Response('Unauthorized: Silakan login terlebih dahulu.', { status: 401 });
   }
 
-  const role = String((profile as any).role || '').toLowerCase();
-  const userKelas = String((profile as any).kelas || (profile as any).class_name || '').toUpperCase();
-  const isKetuaOrAdmin = ['ketua', 'admin', 'superadmin'].includes(role);
-  const isBendahara = role.includes('bendahara');
+  const rawRoles: string[] = Array.isArray(profile.roles) ? profile.roles : [];
+  const normRoles = rawRoles.map((r) => r.toLowerCase().trim());
 
-  if (!isKetuaOrAdmin && !isBendahara) {
-    return new Response('Akses ditolak: hanya Bendahara atau Ketua Angkatan yang dapat mengunduh rekap kas.', { status: 403 });
+  const isKetua = normRoles.some((r) => r.includes('ketua') || r === 'admin');
+  const isBendaharaA = normRoles.some((r) => r.includes('bendahara') && r.includes('a'));
+  const isBendaharaB = normRoles.some((r) => r.includes('bendahara') && r.includes('b'));
+  const isBendaharaAny = normRoles.some((r) => r.includes('bendahara'));
+
+  if (!isKetua && !isBendaharaAny) {
+    return new Response('Akses ditolak: Hanya Bendahara Kelas A, Bendahara Kelas B, dan Ketua Angkatan yang dapat mengunduh laporan CSV.', {
+      status: 403
+    });
   }
 
-  // Bendahara dikunci ke kelasnya sendiri; Ketua/Admin bisa memilih ?kelas=A atau ?kelas=B
-  const requestedKelas = (url.searchParams.get('kelas') || '').toUpperCase();
-  const targetKelas = isKetuaOrAdmin && ['A', 'B'].includes(requestedKelas)
-    ? requestedKelas
-    : userKelas;
+  let db: any;
+  try {
+    db = createSupabaseAdminClient();
+  } catch {
+    db = createSupabaseServerClient(
+      cookies.get(ACCESS_COOKIE)?.value,
+      cookies.get(REFRESH_COOKIE)?.value
+    );
+  }
 
-  const supabase = createSupabaseServerClient(
-    cookies.get(ACCESS_COOKIE)?.value,
-    cookies.get(REFRESH_COOKIE)?.value
-  );
+  const reqClass = (url.searchParams.get('kelas') || '').toUpperCase();
+  const targetClass = isKetua
+    ? reqClass === 'A' || reqClass === 'B'
+      ? reqClass
+      : 'ALL'
+    : isBendaharaA
+    ? 'A'
+    : isBendaharaB
+    ? 'B'
+    : 'ALL';
 
-  let studentsQuery = supabase
-    .from('profiles')
-    .select('*')
-    .order('row_no', { ascending: true });
-
-  const [{ data: allStudents }, { data: weeklyRows }, { data: txRows }] = await Promise.all([
-    studentsQuery,
-    supabase.from('kas_weekly_records').select('*'),
-    supabase.from('kas_transactions').select('*').order('tx_date', { ascending: false })
+  const [{ data: students }, { data: records }, { data: txs }] = await Promise.all([
+    db.from('profiles').select('id, nim, full_name, class_name, roles').order('nim', { ascending: true }),
+    db.from('kas_weekly_records').select('*').order('week_number', { ascending: true }),
+    db.from('kas_transactions').select('*').order('tx_date', { ascending: false })
   ]);
 
-  // Filter mahasiswa & transaksi sesuai kelas target (jika kolom kelas tersedia di profil/transaksi)
-  const students = (allStudents ?? []).filter((s: any) => {
-    const sKelas = String(s.kelas || s.class_name || '').toUpperCase();
-    return !targetKelas || !sKelas || sKelas === targetKelas;
+  const filteredStudents = (students || []).filter((s: any) => {
+    const cls = String(s.class_name || '').toUpperCase();
+    if (targetClass === 'A') return cls.includes('A');
+    if (targetClass === 'B') return cls.includes('B');
+    return true;
   });
 
-  const filteredTx = (txRows ?? []).filter((t: any) => {
-    const tKelas = String(t.kelas || t.class_name || '').toUpperCase();
-    return !targetKelas || !tKelas || tKelas === targetKelas;
-  });
+  const allowedIds = new Set(filteredStudents.map((s: any) => String(s.id)));
 
   const lines: string[] = [];
-  lines.push(`=== REKAP CHECKLIST KAS PER MAHASISWA ${targetKelas ? '(KELAS ' + targetKelas + ')' : ''} ===`);
-  lines.push('No,NIM,Nama Mahasiswa,Total Minggu Lunas,Total Nominal Lunas (Rp)');
+  lines.push(`LAPORAN KAS BIOTEKNOLOGI 2026 - KELAS ${targetClass === 'ALL' ? 'SEMUA ANGKATAN' : targetClass}`);
+  lines.push('');
+  lines.push('NIM,Nama Lengkap,Kelas,Minggu Ke,Nominal,Status,Tanggal Bayar');
 
-  for (const s of students) {
-    const paid = (weeklyRows ?? []).filter((r: any) => r.student_id === s.id && r.is_paid);
-    const sum = paid.reduce((acc: number, r: any) => acc + Number(r.amount || 0), 0);
-    lines.push(`${s.row_no},"${s.nim}","${s.full_name}",${paid.length},${sum}`);
+  for (const s of filteredStudents) {
+    const sRecords = (records || []).filter((r: any) => String(r.student_id) === String(s.id));
+    if (sRecords.length === 0) {
+      lines.push(`"${s.nim}","${s.full_name}","${s.class_name || '-'}",1,0,"Belum Bayar","-"`);
+    } else {
+      for (const r of sRecords) {
+        lines.push(
+          `"${s.nim}","${s.full_name}","${s.class_name || '-'}",${r.week_number},${r.amount || 0},"${
+            r.is_paid ? 'Lunas' : 'Belum Bayar'
+          }","${r.paid_at ? String(r.paid_at).slice(0, 10) : '-'}"`
+        );
+      }
+    }
   }
 
   lines.push('');
-  lines.push(`=== LOG TRANSAKSI KAS MASUK & KELUAR ${targetKelas ? '(KELAS ' + targetKelas + ')' : ''} ===`);
-  lines.push('Tanggal,Tipe,Kategori,Keterangan,Nominal (Rp)');
-  for (const t of filteredTx) {
-    lines.push(`"${t.tx_date}","${t.tx_type}","${t.category}","${t.description}",${t.amount}`);
+  lines.push('RIWAYAT TRANSAKSI KAS');
+  lines.push('Tanggal,Tipe,Kategori,Keterangan,Nominal');
+
+  for (const tx of txs || []) {
+    if (tx.student_id && !allowedIds.has(String(tx.student_id))) continue;
+    lines.push(
+      `"${tx.tx_date || '-'}","${tx.tx_type || '-'}","${tx.category || '-'}","${String(tx.description || '').replace(
+        /"/g,
+        '""'
+      )}",${tx.amount || 0}`
+    );
   }
 
-  const fileSuffix = targetKelas ? `-kelas-${targetKelas.toLowerCase()}` : '';
-  return new Response(lines.join('\n'), {
+  const csvBody = '\uFEFF' + lines.join('\n');
+  const fileSuffix = targetClass === 'ALL' ? 'angkatan' : `kelas-${targetClass.toLowerCase()}`;
+
+  return new Response(csvBody, {
     status: 200,
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="sheets-kas-biophoriast-2026${fileSuffix}.csv"`
+      'Content-Disposition': `attachment; filename="laporan-kas-${fileSuffix}.csv"`
     }
   });
 };
