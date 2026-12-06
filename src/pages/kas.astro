@@ -45,8 +45,8 @@ if (Astro.request.method === 'POST' && canManageKas) {
 
     const isKasRutin = form.get("is_kas_rutin") === "on";
 
-    if (amount > 0) {
-      if (isKasRutin && studentId && weekNumber && weekNumber >= 1) {
+    if (studentId && amount > 0) {
+      if (isKasRutin && weekNumber && weekNumber >= 1) {
         await supabase.from("kas_weekly_records").upsert(
           {
             student_id: studentId,
@@ -250,7 +250,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           </div>
 
           <div>
-            <label for="nim_suffix">2 Digit NIM Belakang Mahasiswa (Kosongkan jika Umum)</label>
+            <label for="nim_suffix">2 Digit NIM Belakang Mahasiswa (Wajib Diisi)</label>
             <input
               id="nim_suffix"
               type="text"
@@ -258,12 +258,14 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
               maxlength="2"
               placeholder="Ketik 2 angka terakhir NIM (misal: 23, 02, 40)..."
               autocomplete="off"
+            
+              required
             />
             <div
               id="nim_lookup_preview"
               style="margin-top:0.4rem;padding:0.5rem 0.75rem;border-radius:0.65rem;background:#F8FAFC;border:1.5px solid #CBD5E1;font-size:12.5px;font-weight:700;color:#475569;"
             >
-              Mode Umum / Non-Mahasiswa Spesifik (ketik 2 digit NIM untuk memilih mahasiswa)
+              Wajib ketik 2 digit NIM belakang mahasiswa kelas ini
             </div>
           </div>
 
@@ -387,6 +389,19 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
     weekInput?.addEventListener("input", syncRutinToggle);
     syncRutinToggle();
 
+    nimInput?.closest("form")?.addEventListener("submit", (e) => {
+      if (!hiddenId?.value) {
+        e.preventDefault();
+        nimInput.focus();
+        if (preview) {
+          preview.textContent = "⚠ Wajib masukkan 2 digit NIM belakang mahasiswa yang valid di kelas ini!";
+          preview.style.background = "#FEE2E2";
+          preview.style.borderColor = "#991B1B";
+          preview.style.color = "#991B1B";
+        }
+      }
+    });
+
     nimInput?.addEventListener("input", () => {
       const val = nimInput.value.replace(/\D/g, "").slice(0, 2);
       nimInput.value = val;
@@ -394,7 +409,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
       if (!val) {
         if (hiddenId) hiddenId.value = "";
         if (preview) {
-          preview.textContent = "Mode Umum / Non-Mahasiswa Spesifik (ketik 2 digit NIM untuk memilih mahasiswa)";
+          preview.textContent = "Wajib ketik 2 digit NIM belakang mahasiswa kelas ini";
           preview.style.background = "#F8FAFC";
           preview.style.borderColor = "#CBD5E1";
           preview.style.color = "#475569";
