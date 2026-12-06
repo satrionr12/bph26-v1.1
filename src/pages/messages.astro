@@ -79,8 +79,8 @@ if (Astro.request.method === 'POST') {
 // 3. Ambil Rooms, Daftar Teman Seangkatan, dan Pesan Terakhir Tiap Room
 const [{ data: rooms }, { data: classmates }, { data: recentMsgs }] = await Promise.all([
   admin.from('chat_rooms').select('*').order('created_at', { ascending: false }),
-  admin.from('profiles').select('id, full_name, username, nim, class_name').neq('id', profile.id).order('row_no', { ascending: true }),
-  admin.from('chat_messages').select('id, room_id, body, created_at, sender_id, profiles(full_name)').order('created_at', { ascending: false }).limit(250)
+  admin.from('profiles').select('*').neq('id', profile.id).order('row_no', { ascending: true }),
+  admin.from('chat_messages').select('id, room_id, body, created_at, sender_id').order('created_at', { ascending: false }).limit(250)
 ]);
 
 const profileMap = new Map<string, any>();
@@ -147,7 +147,7 @@ const activeRoom = activeRoomId ? myRooms.find((r: any) => r.id === activeRoomId
 let _d="";const { data: rawMsgs } = activeRoom
   ? await admin
       .from('chat_messages')
-      .select('id, body, created_at, sender_id, profiles(full_name, username, nim)')
+      .select('id, body, created_at, sender_id')
       .eq('room_id', activeRoom.id)
       .order('created_at', { ascending: true })
       .limit(200)
@@ -218,7 +218,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
             myRooms.map((room: any) => {
               const isMineLast = room.lastMsg?.sender_id === profile.id;
               const previewText = room.lastMsg
-                ? `${isMineLast ? 'Anda: ' : room.room_type === 'group' && room.lastMsg.profiles?.full_name ? `${room.lastMsg.profiles.full_name.split(' ')[0]}: ` : ''}${room.lastMsg.body}`
+                ? `${isMineLast ? 'Anda: ' : room.room_type === 'group' && room.profileMap.get(lastMsg.sender_id)?.full_name ? `${room.lastMsg.profiles.full_name.split(' ')[0]}: ` : ''}${room.lastMsg.body}`
                 : 'Belum ada pesan — ketuk untuk mulai menyapa';
               const timeText = room.lastMsg ? formatTime(room.lastMsg.created_at) : '';
 
@@ -294,7 +294,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
                   <div class={`wa-bubble ${msg.isMe ? 'is-me' : 'is-them'}`}>
                     {!msg.isMe && activeRoom.room_type === 'group' && (
                       <div class="wa-sender-name">
-                        {msg.profiles?.full_name || 'Mahasiswa'}
+                        {profileMap.get(msg.sender_id)?.full_name || 'Mahasiswa'}
                       </div>
                     )}
                     <div class="wa-bubble-text">{msg.body}</div>
