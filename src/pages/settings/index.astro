@@ -5,7 +5,7 @@ import { createSupabaseAdminClient } from '@lib/supabase';
 
 const { user, profile } = await getAuthenticatedSession(Astro.cookies);
 if (!user || !profile) {
-  return Astro.redirect('/login');
+  return Astro.redirect('/?auth_required=1');
 }
 
 const admin = createSupabaseAdminClient();

@@ -13,7 +13,7 @@ let messages: any[] = [];
 try {
   const session = await getAuthenticatedSession(Astro.cookies);
   profile = session?.profile ?? null;
-  if (!profile) return Astro.redirect('/login');
+  if (!profile) return Astro.redirect('/?auth_required=1');
 
   const supabase = createSupabaseServerClient(
     Astro.cookies.get(ACCESS_COOKIE)?.value,

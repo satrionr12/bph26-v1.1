@@ -5,7 +5,7 @@ import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE } from '@lib/aut
 
 const { user, profile } = await getAuthenticatedSession(Astro.cookies);
 if (!user || !profile) {
-  return Astro.redirect('/login');
+  return Astro.redirect('/?auth_required=1');
 }
 
 const rawRoles: string[] = Array.isArray(profile.roles) ? profile.roles : [];

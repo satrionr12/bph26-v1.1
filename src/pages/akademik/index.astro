@@ -5,7 +5,7 @@ import { createSupabaseServerClient } from '@lib/supabase';
 import { dispatchToAppsScript } from '@lib/apps-script';
 
 const { profile } = await getAuthenticatedSession(Astro.cookies);
-if (!profile) return Astro.redirect('/login');
+if (!profile) return Astro.redirect('/?auth_required=1');
 
 
 const _normUserRoles: string[] = Array.isArray(profile?.roles) ? profile.roles.map((r: any) => String(r).toLowerCase().trim()) : [];
