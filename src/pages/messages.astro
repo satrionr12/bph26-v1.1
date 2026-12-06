@@ -144,7 +144,7 @@ const myRooms = (rooms ?? [])
 const activeRoomId = Astro.url.searchParams.get('room') || '';
 const activeRoom = activeRoomId ? myRooms.find((r: any) => r.id === activeRoomId) ?? null : null;
 
-const { data: messages } = activeRoom
+let _d="";const { data: rawMsgs } = activeRoom
   ? await admin
       .from('chat_messages')
       .select('id, body, created_at, sender_id, profiles(full_name, username, nim)')
@@ -152,27 +152,25 @@ const { data: messages } = activeRoom
       .order('created_at', { ascending: true })
       .limit(200)
   : { data: [] };
+const messages=(rawMsgs??[]).map((m)=>{const dl=new Date(m.created_at).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Jakarta"});const sp=dl!==_d;_d=dl;return{...m,isMe:m.sender_id===profile.id,dl,sp,tl:new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"})};});
 
-const formatTime = (iso: string) => {
-  try {
-    return new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
-  } catch {
-    return '';
-  }
-};
 
-const formatDateLabel = (iso: string) => {
-  try {
-    const d = new Date(iso);
-    const now = new Date();
-    const todayStr = now.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' });
-    const dStr = d.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' });
-    if (todayStr === dStr) return 'Hari Ini';
-    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
-  } catch {
-    return '';
-  }
-};
+
+let prevDateLabel = '';
+const enrichedMessages = (messages ?? []).map((msg: any) => {
+  const dateLabel = formatDateLabel(msg.created_at);
+  const showDatePill = dateLabel !== prevDateLabel;
+  prevDateLabel = dateLabel;
+  return {
+    ...msg,
+    isMe: msg.sender_id === profile.id,
+    timeLabel: formatTime(msg.created_at),
+    dateLabel,
+    showDatePill
+  };
+});
+
+
 ---
 
 <BaseLayout title={activeRoom ? `${activeRoom.displayName} — Pesan` : 'Pesan — Biophoriast'} activeNav="messages" theme="grid">
@@ -284,44 +282,34 @@ const formatDateLabel = (iso: string) => {
 
         <!-- Area Bubble Chat -->
         <div class="wa-messages-area" id="wa-messages-scroll">
-          {(messages ?? []).length === 0 ? (
+          {enrichedMessages.length === 0 ? (
             <div class="wa-room-empty">
               <span>Mulai percakapan dengan <strong>{activeRoom.displayName}</strong>. Pesan tersimpan aman di ruang obrolan ini.</span>
             </div>
           ) : (
-            (() => {
-              let lastDate = '';
-              return (messages ?? []).map((msg: any) => {
-                const isMe = msg.sender_id === profile.id;
-                const dateLabel = formatDateLabel(msg.created_at);
-                const showDatePill = dateLabel !== lastDate;
-                lastDate = dateLabel;
-
-                return (
-                  <>
-                    {showDatePill && (
-                      <div class="wa-date-divider">
-                        <span>{dateLabel}</span>
+            enrichedMessages.map((msg: any) => (
+              <>
+                {msg.showDatePill && (
+                  <div class="wa-date-divider">
+                    <span>{msg.dateLabel}</span>
+                  </div>
+                )}
+                <div class={`wa-bubble-row ${msg.isMe ? 'is-me' : 'is-them'}`}>
+                  <div class={`wa-bubble ${msg.isMe ? 'is-me' : 'is-them'}`}>
+                    {!msg.isMe && activeRoom.room_type === 'group' && (
+                      <div class="wa-sender-name">
+                        {msg.profiles?.full_name || 'Mahasiswa'}
                       </div>
                     )}
-                    <div class={`wa-bubble-row ${isMe ? 'is-me' : 'is-them'}`}>
-                      <div class={`wa-bubble ${isMe ? 'is-me' : 'is-them'}`}>
-                        {!isMe && activeRoom.room_type === 'group' && (
-                          <div class="wa-sender-name">
-                            {msg.profiles?.full_name || 'Mahasiswa'}
-                          </div>
-                        )}
-                        <div class="wa-bubble-text">{msg.body}</div>
-                        <div class="wa-bubble-time">
-                          {formatTime(msg.created_at)}
-                          {isMe && <span class="wa-check">✓✓</span>}
-                        </div>
-                      </div>
+                    <div class="wa-bubble-text">{msg.body}</div>
+                    <div class="wa-bubble-time">
+                      {msg.timeLabel}
+                      {msg.isMe && <span class="wa-check">✓✓</span>}
                     </div>
-                  </>
-                );
-              });
-            })()
+                  </div>
+                </div>
+              </>
+            ))
           )}
         </div>
 
