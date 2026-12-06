@@ -107,7 +107,7 @@ if (Astro.request.method === 'POST') {
 }
 
 const [{ data: inboxTickets }, { data: allUpdates }] = await Promise.all([
-  db.from('tickets').select('*').order('created_at', { ascending: false }).limit(30),
+  db.from('tickets').select('*').neq('category', 'VLAB_REQUEST').order('created_at', { ascending: false }).limit(30),
   db.from('ticket_updates').select('*').order('step_number', { ascending: true })
 ]);
 
