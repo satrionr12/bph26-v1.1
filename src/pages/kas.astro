@@ -123,7 +123,11 @@ if (Astro.request.method === 'POST' && canManageKas) {
 }
 
 const [{ data: students }, { data: weeklyRows }, { data: txRows }] = await Promise.all([
-  supabase.from('profiles').select('id, row_no, full_name, nim').order('row_no', { ascending: true }),
+  (activeClassScope === "A"
+    ? supabase.from("profiles").select('id, row_no, full_name, nim').ilike("class_name", "%A%")
+    : activeClassScope === "B"
+    ? supabase.from("profiles").select('id, row_no, full_name, nim').ilike("class_name", "%B%")
+    : supabase.from("profiles").select('id, row_no, full_name, nim')).order('row_no', { ascending: true }),
   supabase.from('kas_weekly_records').select('*'),
   supabase.from('kas_transactions').select('*, profiles!kas_transactions_student_id_fkey(full_name)').order('tx_date', { ascending: false })
 ]);
