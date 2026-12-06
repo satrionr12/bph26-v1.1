@@ -12,7 +12,7 @@ const supabase = createSupabaseServerClient(
 );
 const admin = createSupabaseAdminClient();
 
-// Handle starting a direct chat via ?to=<userId>
+// 1. Mulai / buka Direct Chat via ?to=<userId>
 const toUserId = Astro.url.searchParams.get('to');
 if (toUserId && toUserId !== profile.id) {
   const { data: targetUser } = await admin.from('profiles').select('id, full_name').eq('id', toUserId).maybeSingle();
@@ -42,6 +42,7 @@ if (toUserId && toUserId !== profile.id) {
   }
 }
 
+// 2. Handle POST: Buat Grup Baru atau Kirim Pesan
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const action = String(form.get('action') ?? 'send');
@@ -54,7 +55,7 @@ if (Astro.request.method === 'POST') {
         .insert({
           room_type: 'group',
           name: roomName,
-          description: 'Room Diskusi Mahasiswa',
+          description: 'Grup Diskusi Angkatan',
           created_by: profile.id
         })
         .select('id')
@@ -75,113 +76,877 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const [{ data: rooms }, { data: classmates }] = await Promise.all([
-  admin.from('chat_rooms').select('*').order('created_at', { ascending: true }),
-  admin.from('profiles').select('id, full_name, username, nim').neq('id', profile.id).order('row_no', { ascending: true })
+// 3. Ambil Rooms, Daftar Teman Seangkatan, dan Pesan Terakhir Tiap Room
+const [{ data: rooms }, { data: classmates }, { data: recentMsgs }] = await Promise.all([
+  admin.from('chat_rooms').select('*').order('created_at', { ascending: false }),
+  admin.from('profiles').select('id, full_name, username, nim, class_name').neq('id', profile.id).order('row_no', { ascending: true }),
+  admin.from('chat_messages').select('id, room_id, body, created_at, sender_id, profiles(full_name)').order('created_at', { ascending: false }).limit(250)
 ]);
 
-// Filter rooms accessible to current user (all group rooms + direct rooms involving user)
-const myRooms = (rooms ?? []).filter((r: any) => {
-  if (r.room_type === 'group') return true;
-  return String(r.description ?? '').includes(profile.id);
+const profileMap = new Map<string, any>();
+(classmates ?? []).forEach((c: any) => profileMap.set(c.id, c));
+
+// Ambil pesan terbaru per room untuk preview histori
+const lastMsgByRoom = new Map<string, any>();
+(recentMsgs ?? []).forEach((m: any) => {
+  if (!lastMsgByRoom.has(m.room_id)) {
+    lastMsgByRoom.set(m.room_id, m);
+  }
 });
 
-const activeRoomId = Astro.url.searchParams.get('room') || myRooms[0]?.id || '';
-const activeRoom = myRooms.find((r: any) => r.id === activeRoomId) ?? null;
+// Susun daftar chat milik user (direct + group) lengkap dengan nama lawan bicara & pesan terakhir
+const myRooms = (rooms ?? [])
+  .filter((r: any) => r.room_type === 'group' || String(r.description ?? '').includes(profile.id))
+  .map((r: any) => {
+    let displayName = r.name;
+    let subtitle = 'Grup Diskusi';
+    let badge = 'GRUP';
+    let avatarText = r.name.slice(0, 2).toUpperCase();
+
+    if (r.room_type === 'direct') {
+      const ids = String(r.description ?? '').split(':');
+      const partnerId = ids.find((id: string) => id !== profile.id) || '';
+      const partner = profileMap.get(partnerId);
+      if (partner) {
+        displayName = partner.full_name;
+        const shortNim = partner.nim ? String(partner.nim).slice(-2) : partner.username;
+        subtitle = `NIM ••${shortNim}${partner.class_name ? ` • Kelas ${partner.class_name}` : ''}`;
+        badge = `#${shortNim}`;
+        avatarText = partner.full_name
+          .split(' ')
+          .slice(0, 2)
+          .map((w: string) => w[0])
+          .join('')
+          .toUpperCase();
+      } else {
+        displayName = r.name.replace(profile.full_name, '').replace('↔', '').trim() || 'Direct Chat';
+        subtitle = 'Pesan Pribadi';
+        badge = 'DM';
+      }
+    }
+
+    const lastMsg = lastMsgByRoom.get(r.id) ?? null;
+    const sortTime = lastMsg ? new Date(lastMsg.created_at).getTime() : new Date(r.created_at).getTime();
+
+    return {
+      ...r,
+      displayName,
+      subtitle,
+      badge,
+      avatarText,
+      lastMsg,
+      sortTime
+    };
+  })
+  .sort((a: any, b: any) => b.sortTime - a.sortTime);
+
+// Cek apakah layar sedang membuka room spesifik (?room=<id>)
+const activeRoomId = Astro.url.searchParams.get('room') || '';
+const activeRoom = activeRoomId ? myRooms.find((r: any) => r.id === activeRoomId) ?? null : null;
 
 const { data: messages } = activeRoom
   ? await admin
       .from('chat_messages')
-      .select('id, body, created_at, sender_id, profiles(full_name, username)')
+      .select('id, body, created_at, sender_id, profiles(full_name, username, nim)')
       .eq('room_id', activeRoom.id)
       .order('created_at', { ascending: true })
+      .limit(200)
   : { data: [] };
+
+const formatTime = (iso: string) => {
+  try {
+    return new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
+  } catch {
+    return '';
+  }
+};
+
+const formatDateLabel = (iso: string) => {
+  try {
+    const d = new Date(iso);
+    const now = new Date();
+    const todayStr = now.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' });
+    const dStr = d.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' });
+    if (todayStr === dStr) return 'Hari Ini';
+    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
+  } catch {
+    return '';
+  }
+};
 ---
 
-<BaseLayout title="Pesan & Room Chat" profile={profile}>
-  <div class="grid" style="grid-template-columns: 310px 1fr; gap:1rem; align-items:stretch;">
-    <!-- Sidebar Daftar Room & Chat Personal -->
-    <aside class="card" style="display:flex; flex-direction:column; gap:0.85rem;">
-      <div>
-        <span class="badge badge-cyan">Biophoriast Messenger</span>
-        <h2 style="margin:0.35rem 0 0; font-size:1.15rem;">Chat &amp; Room Angkatan</h2>
-      </div>
-
-      <form method="POST" style="display:flex; gap:0.4rem;">
-        <input type="hidden" name="action" value="create_room" />
-        <input name="room_name" type="text" required placeholder="Buat room grup baru..." />
-        <button type="submit" class="btn btn-primary" style="padding:0.5rem 0.75rem;">+</button>
-      </form>
-
-      <div>
-        <label style="font-size:0.78rem; color:var(--muted);">Mulai Chat Personal:</label>
-        <select onchange="if(this.value) window.location.href='/messages?to=' + this.value">
-          <option value="">-- Pilih Mahasiswa --</option>
-          {(classmates ?? []).map((c: any) => (
-            <option value={c.id}>{c.full_name} (@{c.username})</option>
-          ))}
-        </select>
-      </div>
-
-      <div style="display:grid; gap:0.4rem; max-height:380px; overflow-y:auto;">
-        {myRooms.map((r: any) => (
-          <a
-            href={`/messages?room=${r.id}`}
-            style={`padding:0.65rem 0.75rem; border-radius:12px; border:1px solid ${r.id === activeRoom?.id ? '#10b981' : 'var(--border)'}; background:${r.id === activeRoom?.id ? 'rgba(16,185,129,0.12)' : '#fff'}; color:var(--text);`}
-          >
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong style="font-size:0.88rem;">{r.name}</strong>
-              <span class={`badge ${r.room_type === 'group' ? 'badge-violet' : 'badge-cyan'}`} style="font-size:0.65rem;">
-                {r.room_type === 'group' ? 'Room' : 'Direct'}
-              </span>
-            </div>
-          </a>
-        ))}
-      </div>
-    </aside>
-
-    <!-- Area Percakapan WhatsApp-like -->
-    <section class="card" style="display:flex; flex-direction:column; justify-content:space-between; min-height:520px; background:linear-gradient(180deg, #f8fafc 0%, #ecfdf5 100%);">
-      {activeRoom ? (
-        <>
-          <div style="border-bottom:1px solid var(--border); padding-bottom:0.65rem; margin-bottom:0.75rem;">
-            <h2 style="margin:0; font-size:1.1rem;">{activeRoom.name}</h2>
-            <small style="color:var(--muted);">{activeRoom.room_type === 'group' ? 'Grup Diskusi' : 'Percakapan Pribadi'}</small>
+<BaseLayout title={activeRoom ? `${activeRoom.displayName} — Pesan` : 'Pesan — Biophoriast'} activeNav="messages" theme="grid">
+  <section class="wa-shell">
+    {!activeRoom ? (
+      <!-- =========================================================
+           LAYAR 1: HALAMAN HISTORI CHAT (WHATSAPP HOME VIEW)
+      ========================================================== -->
+      <div class="wa-inbox-card">
+        <div class="wa-inbox-header">
+          <div>
+            <span class="pill-badge-mint" style="font-size:10.5px;">BIOPHORIAST DIRECT</span>
+            <h1 class="wa-title">Pesan & Diskusi</h1>
           </div>
+          <div style="display:flex;gap:0.5rem;align-items:center;">
+            <button type="button" id="open-group-modal" class="btn-outline" style="padding:0.48rem 0.85rem;font-size:12.5px;">
+              + Grup
+            </button>
+            <button type="button" id="open-new-chat-modal" class="btn-mint" style="padding:0.48rem 0.95rem;font-size:12.5px;">
+              + Chat Baru
+            </button>
+          </div>
+        </div>
 
-          <div style="flex:1; display:flex; flex-direction:column; gap:0.55rem; max-height:370px; overflow-y:auto; padding:0.25rem;">
-            {(messages ?? []).length === 0 ? (
-              <p style="text-align:center; color:var(--muted); margin:auto;">Belum ada pesan di ruang ini. Mulai percakapan!</p>
-            ) : (
-              (messages ?? []).map((m: any) => {
-                const isMine = m.sender_id === profile.id;
-                return (
-                  <div style={`align-self:${isMine ? 'flex-end' : 'flex-start'}; max-width:75%; padding:0.65rem 0.9rem; border-radius:15px; background:${isMine ? 'var(--grad-hero)' : '#ffffff'}; color:${isMine ? '#fff' : 'var(--text)'}; box-shadow:var(--shadow-sm);`}>
-                    {!isMine && (
-                      <div style="font-size:0.74rem; font-weight:800; color:#047857; margin-bottom:0.15rem;">
-                        {m.profiles?.full_name ?? 'Mahasiswa'}
-                      </div>
-                    )}
-                    <div style="font-size:0.92rem;">{m.body}</div>
-                    <div style={`font-size:0.68rem; text-align:right; margin-top:0.2rem; opacity:0.8;`}>
-                      {new Date(m.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+        <!-- Search Bar Histori Chat -->
+        <div class="wa-search-wrap">
+          <input
+            type="search"
+            id="inbox-search-input"
+            class="wa-search-input"
+            placeholder="Cari percakapan atau nama teman..."
+            autocomplete="off"
+          />
+        </div>
+
+        <!-- Daftar Histori Percakapan -->
+        <div class="wa-chat-list" id="inbox-chat-list">
+          {myRooms.length === 0 ? (
+            <div class="wa-empty-state">
+              <p style="font-weight:800;font-size:15px;color:#0B1220;margin:0 0 0.35rem;">Belum ada riwayat percakapan</p>
+              <p style="font-size:13px;color:#64748B;margin:0 0 1rem;">
+                Mulai obrolan pribadi dengan teman seangkatan menggunakan nama atau 2 digit NIM terakhir.
+              </p>
+              <button type="button" id="empty-new-chat-btn" class="btn-mint">Mulai Chat Baru →</button>
+            </div>
+          ) : (
+            myRooms.map((room: any) => {
+              const isMineLast = room.lastMsg?.sender_id === profile.id;
+              const previewText = room.lastMsg
+                ? `${isMineLast ? 'Anda: ' : room.room_type === 'group' && room.lastMsg.profiles?.full_name ? `${room.lastMsg.profiles.full_name.split(' ')[0]}: ` : ''}${room.lastMsg.body}`
+                : 'Belum ada pesan — ketuk untuk mulai menyapa';
+              const timeText = room.lastMsg ? formatTime(room.lastMsg.created_at) : '';
+
+              return (
+                <a
+                  href={`/messages?room=${room.id}`}
+                  class="wa-chat-row"
+                  data-search={`${room.displayName} ${room.subtitle}`.toLowerCase()}
+                >
+                  <div class={`wa-avatar ${room.room_type === 'group' ? 'is-group' : ''}`}>
+                    {room.avatarText}
+                  </div>
+                  <div class="wa-chat-meta">
+                    <div class="wa-chat-top">
+                      <span class="wa-chat-name">{room.displayName}</span>
+                      <span class="wa-chat-time">{timeText}</span>
+                    </div>
+                    <div class="wa-chat-bottom">
+                      <span class="wa-chat-preview">{previewText}</span>
+                      <span class="wa-chat-tag">{room.badge}</span>
                     </div>
                   </div>
-                );
-              })
-            )}
-          </div>
+                </a>
+              );
+            })
+          )}
+        </div>
 
-          <form method="POST" style="display:flex; gap:0.55rem; margin-top:0.85rem; padding-top:0.65rem; border-top:1px solid var(--border);">
-            <input type="hidden" name="action" value="send" />
-            <input type="hidden" name="room_id" value={activeRoom.id} />
-            <input name="body" type="text" required placeholder="Ketik pesan..." autocomplete="off" />
-            <button type="submit" class="btn btn-primary">Kirim</button>
-          </form>
-        </>
-      ) : (
-        <p style="color:var(--muted); margin:auto;">Pilih room atau mahasiswa untuk mulai berkirim pesan.</p>
-      )}
-    </section>
+        <!-- Floating Action Button (FAB) ala WhatsApp -->
+        <button type="button" id="fab-new-chat" class="wa-fab" title="Buat Chat Baru">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            <line x1="12" y1="8" x2="12" y2="14"></line>
+            <line x1="9" y1="11" x2="15" y2="11"></line>
+          </svg>
+        </button>
+      </div>
+    ) : (
+      <!-- =========================================================
+           LAYAR 2: FULL-SCREEN ROOM CHAT (WHATSAPP CONVERSATION VIEW)
+      ========================================================== -->
+      <div class="wa-room-card">
+        <!-- Header Room Chat -->
+        <header class="wa-room-header">
+          <a href="/messages" class="wa-back-btn" aria-label="Kembali ke daftar pesan" title="Kembali">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12"></line>
+              <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+          </a>
+          <div class={`wa-avatar sm ${activeRoom.room_type === 'group' ? 'is-group' : ''}`}>
+            {activeRoom.avatarText}
+          </div>
+          <div class="wa-room-identity">
+            <h1 class="wa-room-name">{activeRoom.displayName}</h1>
+            <p class="wa-room-sub">{activeRoom.subtitle}</p>
+          </div>
+        </header>
+
+        <!-- Area Bubble Chat -->
+        <div class="wa-messages-area" id="wa-messages-scroll">
+          {(messages ?? []).length === 0 ? (
+            <div class="wa-room-empty">
+              <span>Mulai percakapan dengan <strong>{activeRoom.displayName}</strong>. Pesan tersimpan aman di ruang obrolan ini.</span>
+            </div>
+          ) : (
+            (() => {
+              let lastDate = '';
+              return (messages ?? []).map((msg: any) => {
+                const isMe = msg.sender_id === profile.id;
+                const dateLabel = formatDateLabel(msg.created_at);
+                const showDatePill = dateLabel !== lastDate;
+                lastDate = dateLabel;
+
+                return (
+                  <>
+                    {showDatePill && (
+                      <div class="wa-date-divider">
+                        <span>{dateLabel}</span>
+                      </div>
+                    )}
+                    <div class={`wa-bubble-row ${isMe ? 'is-me' : 'is-them'}`}>
+                      <div class={`wa-bubble ${isMe ? 'is-me' : 'is-them'}`}>
+                        {!isMe && activeRoom.room_type === 'group' && (
+                          <div class="wa-sender-name">
+                            {msg.profiles?.full_name || 'Mahasiswa'}
+                          </div>
+                        )}
+                        <div class="wa-bubble-text">{msg.body}</div>
+                        <div class="wa-bubble-time">
+                          {formatTime(msg.created_at)}
+                          {isMe && <span class="wa-check">✓✓</span>}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                );
+              });
+            })()
+          )}
+        </div>
+
+        <!-- Input Bar Bawah -->
+        <form method="POST" class="wa-composer" id="wa-composer-form">
+          <input type="hidden" name="action" value="send" />
+          <input type="hidden" name="room_id" value={activeRoom.id} />
+          <textarea
+            name="body"
+            id="wa-message-input"
+            rows="1"
+            required
+            placeholder="Ketik pesan..."
+            class="wa-textarea"
+          ></textarea>
+          <button type="submit" class="wa-send-btn" aria-label="Kirim Pesan" title="Kirim">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </form>
+      </div>
+    )}
+  </section>
+
+  <!-- =========================================================
+       MODAL BUAT CHAT BARU (CARI NAMA / 2 DIGIT NIM)
+  ========================================================== -->
+  <div id="new-chat-modal" class="wa-modal-backdrop" hidden>
+    <div class="wa-modal-box">
+      <div class="wa-modal-header">
+        <div>
+          <h2 style="font-size:1.1rem;font-weight:800;margin:0;color:#0B1220;">Mulai Chat Baru</h2>
+          <p style="font-size:12px;color:#64748B;margin:0.15rem 0 0;">Cari berdasarkan Nama Lengkap atau 2 digit akhir NIM</p>
+        </div>
+        <button type="button" id="close-new-chat-modal" class="wa-modal-close">✕</button>
+      </div>
+
+      <div style="padding:0.75rem 1rem;border-bottom:2px solid #E2E8F0;background:#F8FAFC;">
+        <input
+          type="search"
+          id="account-search-input"
+          class="wa-search-input"
+          placeholder="Ketik nama atau 2 digit NIM (misal: 01, 24, Satrio)..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="wa-account-list" id="account-list">
+        {(classmates ?? []).map((student: any) => {
+          const shortNim = student.nim ? String(student.nim).slice(-2) : String(student.username || '').padStart(2, '0');
+          const initials = String(student.full_name || 'M')
+            .split(' ')
+            .slice(0, 2)
+            .map((w: string) => w[0])
+            .join('')
+            .toUpperCase();
+
+          return (
+            <a
+              href={`/messages?to=${student.id}`}
+              class="wa-account-item"
+              data-name={String(student.full_name || '').toLowerCase()}
+              data-nim={shortNim.toLowerCase()}
+              data-fullnim={String(student.nim || '').toLowerCase()}
+            >
+              <div class="wa-avatar sm">{initials}</div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-weight:800;font-size:13.5px;color:#0B1220;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                  {student.full_name}
+                </div>
+                <div style="font-size:11.5px;color:#64748B;">
+                  NIM ••{shortNim} {student.class_name ? `• Kelas ${student.class_name}` : ''}
+                </div>
+              </div>
+              <span class="wa-nim-pill">#{shortNim}</span>
+            </a>
+          );
+        })}
+        <div id="account-no-match" style="display:none;padding:1.75rem 1rem;text-align:center;color:#64748B;font-size:13px;">
+          Akun dengan nama atau 2 digit NIM tersebut tidak ditemukan.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL BUAT GRUP DISKUSI BARU
+  ========================================================== -->
+  <div id="group-modal" class="wa-modal-backdrop" hidden>
+    <div class="wa-modal-box" style="max-width:26rem;">
+      <div class="wa-modal-header">
+        <h2 style="font-size:1.05rem;font-weight:800;margin:0;color:#0B1220;">Buat Grup Diskusi Baru</h2>
+        <button type="button" id="close-group-modal" class="wa-modal-close">✕</button>
+      </div>
+      <form method="POST" style="padding:1rem;display:flex;flex-direction:column;gap:0.85rem;">
+        <input type="hidden" name="action" value="create_room" />
+        <div>
+          <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Nama Grup</label>
+          <input
+            type="text"
+            name="room_name"
+            required
+            placeholder="Contoh: Kelompok Praktikum Biokimia 2"
+            class="wa-search-input"
+          />
+        </div>
+        <button type="submit" class="btn-mint" style="width:100%;justify-content:center;">Buat Grup →</button>
+      </form>
+    </div>
   </div>
 </BaseLayout>
+
+<style>
+  .wa-shell {
+    max-width: 54rem;
+    margin: 0 auto;
+  }
+
+  /* === INBOX / HISTORI CHAT === */
+  .wa-inbox-card {
+    position: relative;
+    background: #FFFFFF;
+    border: 2.5px solid #0B1220;
+    border-radius: 22px;
+    box-shadow: 6px 6px 0 #0B1220;
+    overflow: hidden;
+    min-height: 72vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .wa-inbox-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1.1rem 1.25rem 0.9rem;
+    border-bottom: 2px solid #0B1220;
+    background: #F8FAFC;
+  }
+  .wa-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 1.4rem;
+    font-weight: 800;
+    margin: 0.25rem 0 0;
+    color: #0B1220;
+  }
+  .wa-search-wrap {
+    padding: 0.75rem 1.15rem;
+    background: #FFFFFF;
+    border-bottom: 1.5px solid #E2E8F0;
+  }
+  .wa-search-input {
+    width: 100%;
+    padding: 0.62rem 0.9rem;
+    border: 2px solid #0B1220;
+    border-radius: 999px;
+    font-size: 13.5px;
+    background: #F8FAFC;
+    color: #0B1220;
+    outline: none;
+  }
+  .wa-search-input:focus {
+    background: #FFFFFF;
+    box-shadow: 3px 3px 0 #4CE68A;
+  }
+  .wa-chat-list {
+    flex: 1;
+    overflow-y: auto;
+    divide-y: 1px solid #F1F5F9;
+  }
+  .wa-chat-row {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.9rem 1.2rem;
+    text-decoration: none;
+    border-bottom: 1px solid #F1F5F9;
+    transition: background 0.14s ease;
+  }
+  .wa-chat-row:hover {
+    background: #F0FDF4;
+  }
+  .wa-avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: 2px solid #0B1220;
+    background: #D9F99D;
+    color: #0B1220;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .wa-avatar.is-group {
+    background: #BAE6FD;
+  }
+  .wa-avatar.sm {
+    width: 38px;
+    height: 38px;
+    font-size: 12.5px;
+  }
+  .wa-chat-meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .wa-chat-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin-bottom: 0.22rem;
+  }
+  .wa-chat-name {
+    font-weight: 800;
+    font-size: 14.5px;
+    color: #0B1220;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wa-chat-time {
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748B;
+    flex-shrink: 0;
+  }
+  .wa-chat-bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .wa-chat-preview {
+    font-size: 12.8px;
+    color: #475569;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wa-chat-tag {
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    border: 1.5px solid #0B1220;
+    background: #F8FAFC;
+    color: #0B1220;
+    flex-shrink: 0;
+  }
+  .wa-empty-state {
+    padding: 3.5rem 1.5rem;
+    text-align: center;
+  }
+  .wa-fab {
+    position: absolute;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 2.5px solid #0B1220;
+    background: #4CE68A;
+    color: #0B1220;
+    box-shadow: 4px 4px 0 #0B1220;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.12s ease;
+  }
+  .wa-fab:hover {
+    transform: translate(-1px, -1px);
+  }
+
+  /* === ROOM CHAT VIEW === */
+  .wa-room-card {
+    background: #EFEAE2;
+    background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+    background-size: 18px 18px;
+    border: 2.5px solid #0B1220;
+    border-radius: 22px;
+    box-shadow: 6px 6px 0 #0B1220;
+    overflow: hidden;
+    height: calc(100vh - 135px);
+    min-height: 520px;
+    display: flex;
+    flex-direction: column;
+  }
+  .wa-room-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: #FFFFFF;
+    border-bottom: 2px solid #0B1220;
+    z-index: 2;
+  }
+  .wa-back-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 2px solid #0B1220;
+    background: #F8FAFC;
+    color: #0B1220;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    flex-shrink: 0;
+  }
+  .wa-back-btn:hover {
+    background: #D9F99D;
+  }
+  .wa-room-identity {
+    flex: 1;
+    min-width: 0;
+  }
+  .wa-room-name {
+    font-size: 15px;
+    font-weight: 800;
+    margin: 0;
+    color: #0B1220;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wa-room-sub {
+    font-size: 11.5px;
+    color: #475569;
+    margin: 0.1rem 0 0;
+    font-weight: 600;
+  }
+  .wa-messages-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .wa-room-empty {
+    margin: auto;
+    max-width: 22rem;
+    text-align: center;
+    background: #FEF9C3;
+    border: 2px solid #0B1220;
+    border-radius: 14px;
+    padding: 0.85rem 1rem;
+    font-size: 12.5px;
+    color: #0B1220;
+  }
+  .wa-date-divider {
+    display: flex;
+    justify-content: center;
+    margin: 0.55rem 0;
+  }
+  .wa-date-divider span {
+    background: #FFFFFF;
+    border: 1.5px solid #0B1220;
+    border-radius: 999px;
+    padding: 0.18rem 0.75rem;
+    font-size: 11px;
+    font-weight: 800;
+    color: #334155;
+  }
+  .wa-bubble-row {
+    display: flex;
+    width: 100%;
+  }
+  .wa-bubble-row.is-me {
+    justify-content: flex-end;
+  }
+  .wa-bubble-row.is-them {
+    justify-content: flex-start;
+  }
+  .wa-bubble {
+    max-width: min(76%, 32rem);
+    padding: 0.55rem 0.8rem 0.4rem;
+    border: 2px solid #0B1220;
+    box-shadow: 2px 2px 0 #0B1220;
+    word-wrap: break-word;
+    white-space: pre-wrap;
+  }
+  .wa-bubble.is-me {
+    background: #DCFCE7;
+    border-radius: 16px 16px 4px 16px;
+  }
+  .wa-bubble.is-them {
+    background: #FFFFFF;
+    border-radius: 16px 16px 16px 4px;
+  }
+  .wa-sender-name {
+    font-size: 11px;
+    font-weight: 800;
+    color: #0284C7;
+    margin-bottom: 0.2rem;
+  }
+  .wa-bubble-text {
+    font-size: 13.8px;
+    line-height: 1.48;
+    color: #0B1220;
+  }
+  .wa-bubble-time {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 10px;
+    font-weight: 700;
+    color: #64748B;
+    margin-top: 0.2rem;
+  }
+  .wa-check {
+    color: #0284C7;
+    font-weight: 900;
+  }
+  .wa-composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.6rem;
+    padding: 0.7rem 0.95rem;
+    background: #FFFFFF;
+    border-top: 2px solid #0B1220;
+  }
+  .wa-textarea {
+    flex: 1;
+    resize: none;
+    border: 2px solid #0B1220;
+    border-radius: 20px;
+    padding: 0.6rem 0.95rem;
+    font-size: 13.8px;
+    font-family: inherit;
+    max-height: 110px;
+    background: #F8FAFC;
+    outline: none;
+  }
+  .wa-textarea:focus {
+    background: #FFFFFF;
+  }
+  .wa-send-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 2px solid #0B1220;
+    background: #4CE68A;
+    color: #0B1220;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .wa-send-btn:hover {
+    background: #A3FF00;
+  }
+
+  /* === MODALS === */
+  .wa-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 18, 32, 0.55);
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+  .wa-modal-backdrop[hidden] {
+    display: none !important;
+  }
+  .wa-modal-box {
+    width: 100%;
+    max-width: 30rem;
+    background: #FFFFFF;
+    border: 2.5px solid #0B1220;
+    border-radius: 20px;
+    box-shadow: 8px 8px 0 #0B1220;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    max-height: 82vh;
+  }
+  .wa-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.9rem 1.1rem;
+    border-bottom: 2px solid #0B1220;
+    background: #F8FAFC;
+  }
+  .wa-modal-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 2px solid #0B1220;
+    background: #FFFFFF;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .wa-account-list {
+    overflow-y: auto;
+    padding: 0.4rem 0;
+  }
+  .wa-account-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.7rem 1.1rem;
+    text-decoration: none;
+    border-bottom: 1px solid #F1F5F9;
+  }
+  .wa-account-item:hover {
+    background: #F0FDF4;
+  }
+  .wa-nim-pill {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    background: #FEF08A;
+    border: 1.5px solid #0B1220;
+    color: #0B1220;
+  }
+
+  @media (max-width: 640px) {
+    .wa-room-card {
+      height: calc(100vh - 108px);
+      border-radius: 16px;
+    }
+    .wa-bubble {
+      max-width: 85%;
+    }
+  }
+</style>
+
+<script>
+  // Auto-scroll ke pesan paling bawah di Room Chat
+  const scrollBox = document.getElementById('wa-messages-scroll');
+  if (scrollBox) {
+    scrollBox.scrollTop = scrollBox.scrollHeight;
+  }
+
+  // Enter untuk kirim pesan (Shift+Enter untuk baris baru)
+  const msgInput = document.getElementById('wa-message-input') as HTMLTextAreaElement | null;
+  const composerForm = document.getElementById('wa-composer-form') as HTMLFormElement | null;
+  if (msgInput && composerForm) {
+    msgInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        if (msgInput.value.trim()) {
+          composerForm.submit();
+        }
+      }
+    });
+  }
+
+  // Filter histori chat di Inbox
+  const inboxSearch = document.getElementById('inbox-search-input') as HTMLInputElement | null;
+  if (inboxSearch) {
+    inboxSearch.addEventListener('input', () => {
+      const q = inboxSearch.value.trim().toLowerCase();
+      document.querySelectorAll('.wa-chat-row').forEach((row) => {
+        const hay = row.getAttribute('data-search') || '';
+        (row as HTMLElement).style.display = hay.includes(q) ? 'flex' : 'none';
+      });
+    });
+  }
+
+  // Modal Chat Baru & Pencarian Nama / 2 Digit NIM
+  const newChatModal = document.getElementById('new-chat-modal');
+  const accountSearch = document.getElementById('account-search-input') as HTMLInputElement | null;
+  const openNewChatBtns = [
+    document.getElementById('open-new-chat-modal'),
+    document.getElementById('fab-new-chat'),
+    document.getElementById('empty-new-chat-btn')
+  ];
+
+  openNewChatBtns.forEach((btn) => {
+    btn?.addEventListener('click', () => {
+      if (newChatModal) {
+        newChatModal.hidden = false;
+        setTimeout(() => accountSearch?.focus(), 50);
+      }
+    });
+  });
+
+  document.getElementById('close-new-chat-modal')?.addEventListener('click', () => {
+    if (newChatModal) newChatModal.hidden = true;
+  });
+
+  if (accountSearch) {
+    accountSearch.addEventListener('input', () => {
+      const q = accountSearch.value.trim().toLowerCase();
+      let visibleCount = 0;
+      document.querySelectorAll('.wa-account-item').forEach((item) => {
+        const name = item.getAttribute('data-name') || '';
+        const nim = item.getAttribute('data-nim') || '';
+        const fullNim = item.getAttribute('data-fullnim') || '';
+        const match = !q || name.includes(q) || nim === q || nim.includes(q) || fullNim.endsWith(q);
+        (item as HTMLElement).style.display = match ? 'flex' : 'none';
+        if (match) visibleCount++;
+      });
+      const noMatch = document.getElementById('account-no-match');
+      if (noMatch) noMatch.style.display = visibleCount === 0 ? 'block' : 'none';
+    });
+  }
+
+  // Modal Grup Baru
+  const groupModal = document.getElementById('group-modal');
+  document.getElementById('open-group-modal')?.addEventListener('click', () => {
+    if (groupModal) groupModal.hidden = false;
+  });
+  document.getElementById('close-group-modal')?.addEventListener('click', () => {
+    if (groupModal) groupModal.hidden = true;
+  });
+
+  // Tutup modal jika klik area gelap di luar kotak
+  [newChatModal, groupModal].forEach((modal) => {
+    modal?.addEventListener('click', (e) => {
+      if (e.target === modal) modal.hidden = true;
+    });
+  });
+</script>
