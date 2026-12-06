@@ -50,6 +50,25 @@ if (isKetua) {
   const { data } = await admin.from('profiles').select('nim, full_name, roles, is_active').order('nim', { ascending: true });
   roster = data || [];
 }
+
+
+const _rawUserRoles: string[] = Array.isArray(profile?.roles) ? profile.roles : [];
+const _specificBphRoles = _rawUserRoles
+  .map((r) => String(r || "").trim())
+  .filter((r) => r && !["member", "bph", "user"].includes(r.toLowerCase()));
+const _userClassSuffix = String(profile?.class_name || "").trim();
+const _resolvedRoleTitle = _specificBphRoles.length > 0
+  ? _specificBphRoles
+      .map((r) => {
+        const lower = r.toLowerCase();
+        const alreadyHasClass = lower.includes("kelas") || lower.includes("angkatan") || /\b[ab]\b/.test(lower);
+        if (!alreadyHasClass && _userClassSuffix && ["kosma", "sekretaris", "bendahara"].some((k) => lower.includes(k))) {
+          return `${r} ${_userClassSuffix}`;
+        }
+        return r;
+      })
+      .join(" & ")
+  : "BPH";
 ---
 
 <BaseLayout title="Workspace BPH, Biophoriast Space" activeNav="workspace" theme="grid">
@@ -63,8 +82,7 @@ if (isKetua) {
         ))}
       </div>
       <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.85rem;margin:0.75rem 0 0.35rem;color:#0B1220;">
-        Panel Kerja BPH & BPH
-      </h1>
+        Panel Kerja {_resolvedRoleTitle}</h1>
       <p style="margin:0;font-size:13.5px;color:#475569;line-height:1.55;">
         Halo <strong>{profile.full_name}</strong>. Ruang kerja di bawah ini disekat khusus sesuai kewenangan BPH-mu.
       </p>
@@ -110,7 +128,7 @@ if (isKetua) {
               Administrasi & Kas Kelas
             </h2>
             <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
-              Catat pemasukan dan pengeluaran kas angkatan, periksa status iuran, serta ekspor laporan kas.
+              Catat pemasukan dan pengeluaran kas kelas/angkatan, periksa status iuran, serta unduh file laporan kas.
             </p>
           </div>
           <a href="/kas" class="btn-mint">Kelola Kas Kelas →</a>
