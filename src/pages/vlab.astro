@@ -1,0 +1,194 @@
+---
+import BaseLayout from "@layouts/BaseLayout.astro";
+import { getAuthenticatedSession } from "@lib/auth";
+import { createSupabaseAdminClient } from "@lib/supabase";
+
+const { user, profile } = await getAuthenticatedSession(Astro.cookies);
+if (!user || !profile) {
+  return Astro.redirect("/login");
+}
+
+const sb = createSupabaseAdminClient();
+let submitted = Astro.url.searchParams.get("voted") === "1";
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const action = String(form.get("action") || "");
+  if (action === "vote_vlab_module") {
+    const field = String(form.get("field") || "Biologi & Bioteknologi").trim();
+    const moduleName = String(form.get("module_name") || "").trim();
+    const notes = String(form.get("notes") || "").trim();
+
+    if (moduleName) {
+      await sb.from("tickets").insert({
+        author_id: profile.id,
+        author_name: profile.full_name,
+        category: "VLAB_REQUEST",
+        title: `[V-Lab ${field}] ${moduleName}`,
+        description: notes || `Usulan prioritas praktikum virtual ${field} dari ${profile.full_name}.`,
+        status: "open"
+      });
+      return Astro.redirect("/vlab?voted=1");
+    }
+  }
+}
+
+const { data: voteRows } = await sb
+  .from("tickets")
+  .select("id, title, description, author_name, created_at")
+  .eq("category", "VLAB_REQUEST")
+  .order("created_at", { ascending: false })
+  .limit(12);
+
+const votes = voteRows || [];
+
+const labTracks = [
+  {
+    code: "FISIKA DASAR",
+    badgeClass: "pill-badge-yellow",
+    title: "Virtual Lab Fisika",
+    eta: "COMING SOON • Q1 2027",
+    summary: "Simulasi interaktif rangkaian listrik seri-paralel, hukum Ohm, optik geometris (lensa & pembiasan), serta kinematika berbasis kanvas real-time.",
+    experiments: [
+      "Rangkaian Resistor Seri-Paralel & Multimeter Digital",
+      "Pembiasan Cahaya pada Lensa Cembung & Cekung",
+      "Osiloskop Gelombang & Rangkaian AC/DC Dasar"
+    ]
+  },
+  {
+    code: "KIMIA ANALITIK",
+    badgeClass: "pill-badge-lime",
+    title: "Virtual Lab Kimia",
+    eta: "COMING SOON • Q1 2027",
+    summary: "Simulasi titrasi asam-basa dengan perubahan warna indikator otomatis, plot kurva pH real-time, serta kalkulator stoikiometri larutan.",
+    experiments: [
+      "Titrasi Asam Kuat–Basa Kuat & Indikator Fenolftalein",
+      "Pembuatan Larutan Buffer & Pengukuran pH Meter",
+      "Kesetimbangan Kimia & Laju Reaksi Suhu Terkendali"
+    ]
+  },
+  {
+    code: "BIOLOGI & BIOTEK",
+    badgeClass: "pill-badge-lime",
+    title: "Virtual Lab Biologi & Bioteknologi",
+    eta: "COMING SOON • Q1 2027",
+    summary: "Mikroskop digital interaktif (perbesaran 4x–100x dengan fokus kasar/halus), simulasi siklus PCR, dan elektroforesis gel agarosa DNA.",
+    experiments: [
+      "Pengamatan Preparat Sel & Mikroba (Lactobacillus plantarum)",
+      "Simulasi Amplifikasi DNA Polymerase Chain Reaction (PCR)",
+      "Elektroforesis Gel Agarosa & Pembacaan Pita DNA Ladder"
+    ]
+  }
+];
+---
+
+<BaseLayout title="Virtual Lab (V-Lab) — Coming Soon | Biophoriast Space" activeNav="vlab" theme="grid">
+  <section style="max-width:72rem;margin:0 auto;">
+    <!-- Hero Banner Coming Soon -->
+    <div class="mint-layer-card">
+      <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+        <span class="pill-badge-lime">COMING SOON • BIOPHORIAST LABS</span>
+        <span class="pill-badge-yellow">FISIKA • KIMIA • BIOLOGI</span>
+      </div>
+      <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.95rem;margin:0.75rem 0 0.4rem;color:#0B1220;">
+        Biophoriast Virtual Lab (V-Lab)
+      </h1>
+      <p style="margin:0;font-size:14px;color:#334155;line-height:1.6;max-width:54rem;">
+        Laboratorium simulasi interaktif berbasis web untuk persiapan praktikum Fisika, Kimia, dan Bioteknologi—lengkap dengan meja eksperimen virtual, pengatur parameter real-time, dan buku log pengamatan otomatis.
+      </p>
+      <div style="margin-top:1.1rem;display:flex;flex-wrap:wrap;gap:0.65rem;align-items:center;">
+        <a href="#voting-modul" class="btn-mint">Usulkan Modul Prioritas ↓</a>
+        <a href="/bioference" style="padding:0.55rem 1rem;border-radius:999px;border:2px solid #0B1220;background:#fff;color:#0B1220;font-weight:800;font-size:13px;text-decoration:none;">
+          Lihat Juga: Bioference (Coming Soon) →
+        </a>
+      </div>
+    </div>
+
+    <!-- 3 Kartu Bidang V-Lab -->
+    <div style="margin-top:1.75rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:1.35rem;">
+      {labTracks.map((track) => (
+        <article class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <span class={track.badgeClass}>{track.code}</span>
+              <span style="font-size:11px;font-weight:800;color:#475569;">{track.eta}</span>
+            </div>
+            <h2 style="font-size:1.2rem;font-weight:800;margin:0.8rem 0 0.45rem;color:#0B1220;">
+              {track.title}
+            </h2>
+            <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1rem;">
+              {track.summary}
+            </p>
+            <div style="padding:0.75rem 0.9rem;border:2px solid #0B1220;border-radius:14px;background:#F8FAFC;">
+              <p style="font-size:11.5px;font-weight:800;color:#0B1220;margin:0 0 0.45rem;">RENCANA MODUL PRAKTIKUM:</p>
+              <ul style="margin:0;padding-left:1.1rem;font-size:12.5px;color:#334155;line-height:1.55;">
+                {track.experiments.map((exp) => (
+                  <li>{exp}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <div style="margin-top:1.1rem;padding-top:0.75rem;border-top:1.5px dashed #CBD5E1;display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:12px;font-weight:700;color:#64748B;">Status: Tahap Desain & Kalibrasi</span>
+            <span style="font-size:12px;font-weight:800;color:#0B1220;">38 Mahasiswa</span>
+          </div>
+        </article>
+      ))}
+    </div>
+
+    <!-- Form Voting & Request Modul Prioritas -->
+    <div id="voting-modul" class="grid-card" style="margin-top:1.75rem;">
+      <span class="pill-badge-yellow">PARTISIPASI ANGKATAN 2026</span>
+      <h2 style="font-size:1.25rem;font-weight:800;margin:0.65rem 0 0.3rem;color:#0B1220;">
+        Request & Voting Modul Praktikum Prioritas
+      </h2>
+      <p style="font-size:13px;color:#475569;margin:0 0 1.1rem;">
+        Bantu tentukan praktikum Fisika, Kimia, atau Biologi mana yang paling kamu butuhkan untuk dirilis lebih dulu.
+      </p>
+
+      {submitted && (
+        <div style="margin-bottom:1rem;padding:0.75rem 1rem;border:2px solid #0B1220;border-radius:12px;background:#DCFCE7;color:#14532D;font-size:13px;font-weight:700;">
+          ✔ Usulan modul V-Lab kamu sudah tercatat! Tim pengembang Biophoriast akan memprioritaskan modul dengan permintaan terbanyak.
+        </div>
+      )}
+
+      <form method="POST" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.9rem;">
+        <input type="hidden" name="action" value="vote_vlab_module" />
+        <div>
+          <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Bidang Laboratorium</label>
+          <select name="field" style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;background:#fff;font-size:13.5px;">
+            <option value="Biologi & Bioteknologi">Biologi & Bioteknologi</option>
+            <option value="Kimia Analitik & Dasar">Kimia Analitik & Dasar</option>
+            <option value="Fisika Dasar">Fisika Dasar</option>
+          </select>
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Nama Praktikum / Simulasi</label>
+          <input type="text" name="module_name" required placeholder="Contoh: Titrasi Asam-Basa atau Simulasi PCR" style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;font-size:13.5px;" />
+        </div>
+        <div style="grid-column:1 / -1;">
+          <label style="display:block;font-size:12px;font-weight:800;margin-bottom:0.35rem;">Catatan Fitur yang Diharapkan (Opsional)</label>
+          <input type="text" name="notes" placeholder="Contoh: Ada grafik kurva titrasi otomatis dan export data ke CSV" style="width:100%;padding:0.65rem 0.85rem;border:2px solid #0B1220;border-radius:12px;font-size:13.5px;" />
+        </div>
+        <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
+          <button type="submit" class="btn-mint">Kirim Usulan Modul V-Lab →</button>
+        </div>
+      </form>
+
+      {votes.length > 0 && (
+        <div style="margin-top:1.35rem;padding-top:1rem;border-top:2px dashed #CBD5E1;">
+          <p style="font-size:12px;font-weight:800;color:#475569;margin:0 0 0.65rem;">USULAN MODUL DARI MAHASISWA ({votes.length}):</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0.75rem;">
+            {votes.map((v: any) => (
+              <div style="padding:0.75rem 0.9rem;border:2px solid #0B1220;border-radius:14px;background:#F8FAFC;">
+                <p style="font-weight:800;font-size:13px;margin:0 0 0.25rem;color:#0B1220;">{v.title}</p>
+                <p style="font-size:12px;color:#475569;margin:0 0 0.35rem;">{v.description}</p>
+                <span style="font-size:11px;font-weight:700;color:#64748B;">Oleh {v.author_name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  </section>
+</BaseLayout>
