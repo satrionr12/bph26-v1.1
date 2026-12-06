@@ -122,18 +122,28 @@ if (Astro.request.method === 'POST' && canManageKas) {
   }
 }
 
-const [{ data: students }, { data: weeklyRows }, { data: txRows }] = await Promise.all([
-  (activeClassScope === "A"
-    ? supabase.from("profiles").select('id, row_no, full_name, nim').ilike("class_name", "%A%")
-    : activeClassScope === "B"
-    ? supabase.from("profiles").select('id, row_no, full_name, nim').ilike("class_name", "%B%")
-    : supabase.from("profiles").select('id, row_no, full_name, nim')).order('row_no', { ascending: true }),
-  supabase.from('kas_weekly_records').select('*'),
-  supabase.from('kas_transactions').select('*, profiles!kas_transactions_student_id_fkey(full_name)').order('tx_date', { ascending: false })
+const [{ data: allProfiles }, { data: weeklyRows }, { data: rawTxRows }] = await Promise.all([
+  supabase.from("profiles").select("id, row_no, full_name, nim, class_name").order("row_no", { ascending: true }),
+  supabase.from("kas_weekly_records").select("*"),
+  supabase.from("kas_transactions").select("*, profiles!kas_transactions_student_id_fkey(full_name, class_name)").order("tx_date", { ascending: false })
 ]);
 
-const totalIncome = (txRows ?? []).filter((t: any) => t.tx_type === 'income').reduce((s: number, t: any) => s + Number(t.amount), 0);
-const totalExpense = (txRows ?? []).filter((t: any) => t.tx_type === 'expense').reduce((s: number, t: any) => s + Number(t.amount), 0);
+const students = (allProfiles ?? []).filter((s: any) => {
+  const cls = String(s.class_name || "").trim().toUpperCase();
+  if (activeClassScope === "A") return cls === "A" || cls === "KELAS A";
+  if (activeClassScope === "B") return cls === "B" || cls === "KELAS B";
+  return true;
+});
+
+const allowedStudentIds = new Set(students.map((s: any) => String(s.id)));
+const txRows = (rawTxRows ?? []).filter((t: any) => {
+  if (activeClassScope === "ALL") return true;
+  if (!t.student_id) return true;
+  return allowedStudentIds.has(String(t.student_id));
+});
+
+const totalIncome = txRows.filter((t: any) => t.tx_type === "income").reduce((s: number, t: any) => s + Number(t.amount), 0);
+const totalExpense = txRows.filter((t: any) => t.tx_type === "expense").reduce((s: number, t: any) => s + Number(t.amount), 0);
 const balance = totalIncome - totalExpense;
 
 const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) => Number(w.week_number || 1)));
@@ -160,7 +170,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1.25rem;">
     <div>
       <span class="badge">Bendahara &amp; Transparansi Angkatan</span>
-      <h1 style="margin:0.25rem 0 0; font-size:1.55rem;">Manajemen Kas Kelas (38 Mahasiswa)</h1>
+      <h1 style="margin:0.25rem 0 0; font-size:1.55rem;">Manajemen Kas {activeClassScope === "ALL" ? "Angkatan" : `Kelas ${activeClassScope}`} ({students.length} Mahasiswa)</h1>
     </div>
     <a href={`/api/export/kas?kelas=${activeClassScope}`} class="btn btn-primary">⬇ Download Sheets Data Kas (.CSV)</a>
   </div>
@@ -254,7 +264,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
       </div>
       <div style="display:flex; align-items:center; gap:0.45rem;">
         <label for="week_pick" style="margin:0;">Lihat Minggu:</label>
-        <select id="week_pick" style="width:auto;" onchange="window.location.href='/kas?week=' + this.value">
+        <select id="week_pick" style="width:auto;" onchange={`window.location.href='/kas?week=' + this.value + '&kelas=${activeClassScope}'`}>
           {Array.from({ length: 16 }, (_, i) => i + 1).map((w) => (
             <option value={w} selected={w === activeWeek}>Minggu {w}</option>
           ))}
