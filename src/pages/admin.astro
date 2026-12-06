@@ -21,6 +21,27 @@ const isKosma = isKetua || normRoles.some((r) => r.includes('kosma'));
 const isHumas = isKetua || normRoles.some((r) => r.includes('humas'));
 const isBendahara = isKetua || normRoles.some((r) => r.includes('bendahara'));
 const isSekretaris = isKetua || normRoles.some((r) => r.includes('sekretaris'));
+const isModerasiMenfess = isKetua || isHumas || normRoles.some((r) => r.includes("pdd"));
+
+if (Astro.request.method === "POST" && isModerasiMenfess) {
+  const form = await Astro.request.formData();
+  if (form.get("action") === "delete_menfess") {
+    const menfessId = String(form.get("menfess_id") || "");
+    if (menfessId) {
+      const sb = createSupabaseAdminClient();
+      await sb.from("menfess").delete().eq("id", menfessId);
+      return Astro.redirect("/admin");
+    }
+  }
+}
+
+let recentMenfess: any[] = [];
+if (isModerasiMenfess) {
+  const sb = createSupabaseAdminClient();
+  const { data: mRows } = await sb.from("menfess").select("*").order("created_at", { ascending: false }).limit(12);
+  recentMenfess = mRows || [];
+}
+
 const isAkademikOrPjmk = isKetua || normRoles.some((r) => r.includes('akademik') || r.includes('pjmk') || r.includes('pdd'));
 
 let roster: any[] = [];
@@ -166,6 +187,47 @@ if (isKetua) {
             ))}
           </tbody>
         </table>
+      </div>
+    )}
+
+    {isModerasiMenfess && (
+      <div class="grid-card" style="margin-top:2rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:1rem;">
+          <div>
+            <span class="pill-badge-yellow">MODERASI PDD • HUMAS • KETUA</span>
+            <h2 style="font-size:1.25rem;font-weight:800;margin:0.5rem 0 0;">
+              Pantauan Kiriman & Foto Menfess
+            </h2>
+          </div>
+          <a href="/voice/menfess" class="btn-outline">Buka Halaman Menfess ↗</a>
+        </div>
+
+        {recentMenfess.length === 0 ? (
+          <p style="font-size:13px;color:#64748B;">Belum ada kiriman menfess.</p>
+        ) : (
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;">
+            {recentMenfess.map((m: any) => (
+              <div style="padding:1rem;border-radius:1rem;border:1.5px solid #0B1220;background:#F8FAFC;display:flex;flex-direction:column;justify-content:space-between;gap:0.75rem;">
+                <div>
+                  <span class="pill-badge-lime" style="font-size:10px;">To: {m.recipient || "Angkatan"}</span>
+                  <p style="margin:0.55rem 0 0;font-size:13px;color:#0B1220;white-space:pre-line;">{m.message}</p>
+                  {m.image_url && (
+                    <img
+                      src={m.image_url}
+                      alt="Foto Menfess"
+                      style="margin-top:0.65rem;width:100%;max-height:200px;object-fit:cover;border-radius:0.75rem;border:1.5px solid #0B1220;"
+                    />
+                  )}
+                </div>
+                <form method="POST" style="margin:0;">
+                  <input type="hidden" name="action" value="delete_menfess" />
+                  <input type="hidden" name="menfess_id" value={m.id} />
+                  <button type="submit" class="btn-danger">Hapus Kiriman</button>
+                </form>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     )}
   </section>

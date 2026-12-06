@@ -1,118 +1,221 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
-import { getAuthenticatedSession, getPermissions } from '@lib/auth';
-import { createSupabaseAdminClient } from '@lib/supabase';
-import { dispatchToAppsScript } from '@lib/apps-script';
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@lib/supabase';
 
-const { profile } = await getAuthenticatedSession(Astro.cookies);
-const perms = getPermissions(profile);
-const admin = createSupabaseAdminClient();
+let db: any;
+try {
+  db = createSupabaseAdminClient();
+} catch {
+  db = createSupabaseServerClient();
+}
 
-let submitted = false;
+let infoMsg = '';
+let errMsg = '';
+
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const senderAlias = String(form.get('sender_alias') ?? '').trim();
-  const recipientAlias = String(form.get('recipient_alias') ?? '').trim();
-  const messageBody = String(form.get('message_body') ?? '').trim();
-  const songTitle = String(form.get('song_title') ?? '').trim();
-  const photoUrl = String(form.get('photo_url') ?? '').trim();
+  const recipient = String(form.get('recipient') || 'Angkatan Bioteknologi 2026').trim();
+  const message = String(form.get('message') || '').trim();
+  const photoFile = form.get('photo') as File | null;
 
-  if (senderAlias && recipientAlias && messageBody) {
-    await admin.from('voice_submissions').insert({
-      channel: 'menfess',
-      sender_alias: senderAlias,
-      recipient_alias: recipientAlias,
-      message_body: messageBody,
-      song_title: songTitle || null,
-      photo_url: photoUrl || null,
-      submitted_while_logged_in: Boolean(profile),
-      apps_script_synced: true
-    });
-    await dispatchToAppsScript('VOICE_MENFESS', 'Voice_Menfess', {
-      sender_alias: senderAlias,
-      recipient_alias: recipientAlias,
-      message_body: messageBody,
-      song_title: songTitle,
-      photo_url: photoUrl
-    });
-    submitted = true;
+  if (!message && (!photoFile || photoFile.size === 0)) {
+    errMsg = 'Tuliskan pesan menfess atau pilih file foto terlebih dahulu.';
+  } else if (photoFile && photoFile.size > 4 * 1024 * 1024) {
+    errMsg = 'Ukuran foto maksimal 4 MB.';
+  } else {
+    let uploadedImageUrl: string | null = null;
+
+    if (photoFile && photoFile.size > 0) {
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+      if (!allowedTypes.includes(photoFile.type)) {
+        errMsg = 'Format file harus berupa gambar (JPG, PNG, WEBP, atau GIF).';
+      } else {
+        const ext = photoFile.name.split('.').pop()?.toLowerCase() || 'jpg';
+        const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const arrayBuffer = await photoFile.arrayBuffer();
+
+        const { error: uploadErr } = await db.storage
+          .from('menfess-media')
+          .upload(fileName, new Uint8Array(arrayBuffer), {
+            contentType: photoFile.type,
+            upsert: false
+          });
+
+        if (uploadErr) {
+          errMsg = 'Gagal mengunggah foto ke storage: ' + uploadErr.message;
+        } else {
+          const { data: pub } = db.storage.from('menfess-media').getPublicUrl(fileName);
+          uploadedImageUrl = pub?.publicUrl || null;
+        }
+      }
+    }
+
+    if (!errMsg) {
+      const { error: insertErr } = await db.from('menfess').insert({
+        recipient,
+        message: message || '(Kiriman Foto)',
+        image_url: uploadedImageUrl,
+        status: 'published'
+      });
+
+      if (insertErr) {
+        errMsg = 'Gagal mengirim menfess: ' + insertErr.message;
+      } else {
+        infoMsg = 'Menfess berhasil dipublikasikan!';
+      }
+    }
   }
 }
 
-const { data: rows } = perms.canViewVoiceMenfess
-  ? await admin.from('voice_submissions').select('*').eq('channel', 'menfess').order('created_at', { ascending: false })
-  : { data: [] };
+const { data: posts } = await db
+  .from('menfess')
+  .select('*')
+  .order('created_at', { ascending: false })
+  .limit(30);
+
+function formatWaktu(iso: string) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return (
+    d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) +
+    ' • ' +
+    d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) +
+    ' WIB'
+  );
+}
 ---
 
-<BaseLayout title="Voice, Menfess" profile={profile}>
-  <div style="max-width:740px; margin:0 auto;" class="grid">
-    <div class="card">
-      <span class="badge badge-violet">Voice • Menfess Bioteknologi</span>
-      <h1 style="margin:0.45rem 0 0.25rem; font-size:1.5rem;">Kirim Menfess Angkatan</h1>
-      <p style="color:var(--muted); font-size:0.88rem;">
-        Hasil submit Menfess tersimpan di database &amp; Apps Script, dan hanya dapat diakses oleh <strong>Ketua Angkatan</strong> serta divisi <strong>PDD</strong>.
-      </p>
+<BaseLayout title="Menfess, Biophoriast Space" activeNav="voice" theme="grid">
+  <section style="max-width:52rem;margin:0.5rem auto 4rem;">
+    <div class="mint-layer-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+        <div>
+          <span class="pill-badge-lime">BIOPHORIAST MENFESS</span>
+          <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.85rem;margin:0.65rem 0 0.3rem;">
+            Kirim Menfess & Foto
+          </h1>
+          <p style="font-size:13.5px;color:#475569;margin:0;">
+            Kirim salam, apresiasi, atau momen candid angkatan secara anonim.
+          </p>
+        </div>
+        <a href="/" class="btn-outline">← Kembali</a>
+      </div>
 
-      {submitted && (
-        <div style="background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; padding:0.75rem; border-radius:10px; margin-bottom:0.85rem;">
-          Menfess berhasil dikirim!
+      {infoMsg && (
+        <div style="margin-top:1.1rem;padding:0.85rem 1rem;border-radius:0.9rem;background:#DCFCE7;border:1.5px solid #0B1220;font-weight:800;font-size:13px;color:#14532D;">
+          ✔ {infoMsg}
         </div>
       )}
 
-      <form method="POST" class="grid" style="gap:0.75rem;">
-        <div class="grid grid-2">
-          <div>
-            <label for="sender_alias">Dari</label>
-            <input id="sender_alias" name="sender_alias" type="text" required placeholder="Inisial / Pengagum Rahasia" />
-          </div>
-          <div>
-            <label for="recipient_alias">Untuk</label>
-            <input id="recipient_alias" name="recipient_alias" type="text" required placeholder="Nama / Inisial Tujuan" />
-          </div>
+      {errMsg && (
+        <div style="margin-top:1.1rem;padding:0.85rem 1rem;border-radius:0.9rem;background:#FEE2E2;border:1.5px solid #991B1B;font-weight:800;font-size:13px;color:#991B1B;">
+          ⚠ {errMsg}
         </div>
+      )}
+
+      <form method="POST" enctype="multipart/form-data" style="margin-top:1.25rem;display:flex;flex-direction:column;gap:0.95rem;">
         <div>
-          <label for="message_body">Pesan Menfess</label>
-          <textarea id="message_body" name="message_body" rows="5" required placeholder="Tuliskan pesanmu di sini..."></textarea>
+          <label for="recipient">Untuk Siapa (To:)</label>
+          <input
+            id="recipient"
+            name="recipient"
+            type="text"
+            placeholder="Contoh: Teman sekelompok praktikum / Kelas A / All..."
+            class="neo-input"
+          />
         </div>
-        <div class="grid grid-2">
-          <div>
-            <label for="song_title">Lagu (Judul &amp; Penyanyi)</label>
-            <input id="song_title" name="song_title" type="text" placeholder="Contoh: Merindu Lagi - Yovie & Nuno" />
-          </div>
-          <div>
-            <label for="photo_url">Unggah / Tautan Foto (Opsional)</label>
-            <input id="photo_url" name="photo_url" type="url" placeholder="https://... (opsional)" />
-          </div>
+
+        <div>
+          <label for="message">Pesan Menfess</label>
+          <textarea
+            id="message"
+            name="message"
+            rows="4"
+            placeholder="Tulis pesan menfessmu di sini..."
+            class="neo-input"
+          ></textarea>
         </div>
-        <button type="submit" class="btn btn-warm">Kirim Menfess</button>
+
+        <!-- Box Unggah File Foto -->
+        <div>
+          <label for="photo-input">Unggah Foto (Opsional, Maks. 4 MB)</label>
+          <label
+            for="photo-input"
+            id="upload-dropzone"
+            style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.4rem;padding:1.4rem 1rem;border-radius:1rem;border:2px dashed #0B1220;background:#F8FAFC;cursor:pointer;text-align:center;"
+          >
+            <span style="padding:0.3rem 0.85rem;border-radius:9999px;background:#A3FF00;border:1.5px solid #0B1220;font-weight:800;font-size:12px;">
+              + Pilih File Foto
+            </span>
+            <span id="photo-filename" style="font-size:12.5px;color:#475569;font-weight:600;">
+              Format JPG, PNG, WEBP, atau GIF
+            </span>
+            <img
+              id="photo-preview"
+              alt="Preview Foto"
+              style="display:none;max-height:220px;margin-top:0.5rem;border-radius:0.85rem;border:1.5px solid #0B1220;object-fit:contain;"
+            />
+          </label>
+          <input
+            id="photo-input"
+            name="photo"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            style="display:none;"
+          />
+        </div>
+
+        <button type="submit" class="btn-mint" style="width:100%;padding:0.85rem;font-size:14px;">
+          Kirim Menfess →
+        </button>
       </form>
     </div>
 
-    {perms.canViewVoiceMenfess && (
-      <div class="card">
-        <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Kotak Masuk Menfess (Akses Ketua Angkatan &amp; PDD)</h2>
-        {(rows ?? []).length === 0 ? (
-          <p style="color:var(--muted);">Belum ada menfess masuk.</p>
-        ) : (
-          <div class="grid">
-            {(rows ?? []).map((r: any) => (
-              <div style="border:1px solid var(--border); border-radius:12px; padding:0.9rem;">
-                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.4rem;">
-                  <span><strong>Dari:</strong> {r.sender_alias} → <strong>Untuk:</strong> {r.recipient_alias}</span>
-                  <small style="color:var(--muted);">{new Date(r.created_at).toLocaleString('id-ID')}</small>
-                </div>
-                <p style="margin:0.45rem 0; white-space:pre-line;">{r.message_body}</p>
-                {r.song_title && <span class="badge badge-cyan">🎵 {r.song_title}</span>}
-                {r.photo_url && (
-                  <div style="margin-top:0.5rem;">
-                    <img src={r.photo_url} alt="Lampiran Menfess" style="max-height:200px; border-radius:10px;" />
-                  </div>
-                )}
+    <!-- Feed Menfess -->
+    <div style="margin-top:2rem;display:flex;flex-direction:column;gap:1.15rem;">
+      {(posts || []).length === 0 ? (
+        <div class="grid-card" style="text-align:center !important;padding:2rem;">
+          <p style="margin:0;font-weight:800;">Belum ada kiriman menfess.</p>
+        </div>
+      ) : (
+        (posts || []).map((item: any) => (
+          <article class="grid-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;">
+              <span class="pill-badge-yellow">To: {item.recipient || 'Angkatan'}</span>
+              <span style="font-size:11.5px;color:#64748B;font-weight:700;">{formatWaktu(item.created_at)}</span>
+            </div>
+            <p style="margin:0.75rem 0 0;font-size:14.5px;line-height:1.65;color:#0B1220;white-space:pre-line;">
+              {item.message}
+            </p>
+            {item.image_url && (
+              <div style="margin-top:0.9rem;">
+                <img
+                  src={item.image_url}
+                  alt="Lampiran Menfess"
+                  loading="lazy"
+                  style="max-width:100%;max-height:380px;border-radius:1rem;border:1.5px solid #0B1220;object-fit:contain;background:#F8FAFC;"
+                />
               </div>
-            ))}
-          </div>
-        )}
-      </div>
-    )}
-  </div>
+            )}
+          </article>
+        ))
+      )}
+    </div>
+  </section>
+
+  <script>
+    const photoInput = document.getElementById('photo-input') as HTMLInputElement | null;
+    const fileNameEl = document.getElementById('photo-filename');
+    const previewEl = document.getElementById('photo-preview') as HTMLImageElement | null;
+
+    photoInput?.addEventListener('change', () => {
+      const file = photoInput.files?.[0];
+      if (!file) return;
+      if (fileNameEl) fileNameEl.textContent = `${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+      if (previewEl) {
+        previewEl.src = URL.createObjectURL(file);
+        previewEl.style.display = 'block';
+      }
+    });
+  </script>
 </BaseLayout>
