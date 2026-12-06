@@ -33,15 +33,13 @@ export const GET: APIRoute = async ({ cookies, url }) => {
   }
 
   const reqClass = (url.searchParams.get('kelas') || '').toUpperCase();
+  const userClass = String(profile.class_name || "").toUpperCase();
+  const inferredClass = isBendaharaA || userClass.includes("A") ? "A" : isBendaharaB || userClass.includes("B") ? "B" : "ALL";
   const targetClass = isKetua
-    ? reqClass === 'A' || reqClass === 'B'
+    ? reqClass === "A" || reqClass === "B"
       ? reqClass
-      : 'ALL'
-    : isBendaharaA
-    ? 'A'
-    : isBendaharaB
-    ? 'B'
-    : 'ALL';
+      : "ALL"
+    : inferredClass;
 
   const [{ data: students }, { data: records }, { data: txs }] = await Promise.all([
     db.from('profiles').select('id, nim, full_name, class_name, roles').order('nim', { ascending: true }),
@@ -99,7 +97,7 @@ export const GET: APIRoute = async ({ cookies, url }) => {
     status: 200,
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="laporan-kas-${fileSuffix}${_targetKelas !== "ALL" ? "-kelas-" + _targetKelas.toLowerCase() : ""}.csv"`
+      'Content-Disposition': `attachment; filename="laporan-kas-${fileSuffix}.csv"`
     }
   });
 };
