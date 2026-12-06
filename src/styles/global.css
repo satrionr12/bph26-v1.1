@@ -740,3 +740,5 @@ body.page-grid label {
 @media (max-width: 560px) {
   .folder-grid, .meeting-grid-4 { grid-template-columns: 1fr; }
 }
+/* Utility & Modal Hidden */
+.hidden, #bioference-modal-backdrop.hidden { display: none !important; }
