@@ -255,7 +255,7 @@ try {
               return (
                 <a
                   href={`/messages?room=${room.id}`}
-                  class="wa-chat-row"
+                  class="wa-chat-row" data-room-id={room.id} data-last-msg-id={room.lastMsg?.id || ""} data-mine-last={isMineLast ? "1" : "0"}
                   data-search={`${room.displayName} ${room.subtitle}`.toLowerCase()}
                 >
                   <div class={`wa-avatar ${room.room_type === 'group' ? 'is-group' : ''}`}>
@@ -267,7 +267,10 @@ try {
                       <span class="wa-chat-time">{timeText}</span>
                     </div>
                     <div class="wa-chat-bottom">
-                      <span class="wa-chat-preview">{previewText}</span>
+                      <span class="wa-chat-preview" data-preview-text>
+                        <span class="wa-eye-icon" data-eye-slot></span>
+                        <span>{previewText}</span>
+                      </span>
                       <span class="wa-chat-tag">{room.badge}</span>
                     </div>
                   </div>
@@ -324,7 +327,14 @@ try {
                     <div class="wa-bubble-text">{msg.body}</div>
                     <div class="wa-bubble-time">
                       {msg.timeLabel}
-                      {msg.isMe && <span class="wa-check">✓✓</span>}
+                      {msg.isMe && (
+                        <span class="wa-eye-status is-read" title="Sudah dibaca">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                          </svg>
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -511,7 +521,13 @@ try {
   .wa-sender-name { font-size: 11px; font-weight: 800; color: #0284C7; margin-bottom: 0.2rem; }
   .wa-bubble-text { font-size: 13.8px; line-height: 1.48; color: #0B1220; }
   .wa-bubble-time { display: flex; justify-content: flex-end; align-items: center; gap: 0.25rem; font-size: 10px; font-weight: 700; color: #64748B; margin-top: 0.2rem; }
-  .wa-check { color: #0284C7; font-weight: 900; }
+  .wa-eye-status { display: inline-flex; align-items: center; margin-left: 3px; }
+  .wa-eye-status.is-read { color: #0284C7; }
+  .wa-eye-status.is-unread { color: #64748B; }
+  .wa-chat-preview { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 400; color: #475569; }
+  .wa-chat-row.is-unread .wa-chat-preview { font-weight: 800; color: #0284C7; }
+  .wa-chat-row.is-unread .wa-chat-name { color: #0284C7; }
+  .wa-eye-icon { display: inline-flex; align-items: center; flex-shrink: 0; }
   .wa-composer { display: flex; align-items: flex-end; gap: 0.6rem; padding: 0.7rem 0.95rem; background: #FFFFFF; border-top: 2px solid #0B1220; }
   .wa-textarea { flex: 1; resize: none; border: 2px solid #0B1220; border-radius: 20px; padding: 0.6rem 0.95rem; font-size: 13.8px; font-family: inherit; max-height: 110px; background: #F8FAFC; outline: none; }
   .wa-send-btn { width: 42px; height: 42px; border-radius: 50%; border: 2px solid #0B1220; background: #4CE68A; color: #0B1220; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
@@ -595,6 +611,49 @@ try {
   [newChatModal, groupModal].forEach((modal) => {
     modal?.addEventListener('click', (e) => {
       if (e.target === modal) modal.hidden = true;
+    });
+  });
+
+  const EYE_OPEN_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" title="Sudah dibaca"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
+  const EYE_CLOSED_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" title="Belum dibaca"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>`;
+
+  const readStoreKey = "bph_chat_read_map_v1";
+  const readMap = JSON.parse(localStorage.getItem(readStoreKey) || "{}");
+
+  // Jika sedang membuka room aktif, tandai pesan terakhir room ini sebagai sudah dibaca
+  const activeParams = new URLSearchParams(window.location.search);
+  const currentRoomId = activeParams.get("room");
+  if (currentRoomId) {
+    const bubbles = document.querySelectorAll(".wa-bubble");
+    readMap[currentRoomId] = bubbles.length;
+    localStorage.setItem(readStoreKey, JSON.stringify(readMap));
+  }
+
+  // Terapkan status mata terbuka/terpejam & teks tebal biru pada daftar histori chat
+  document.querySelectorAll(".wa-chat-row").forEach((row) => {
+    const roomId = row.getAttribute("data-room-id") || "";
+    const lastMsgId = row.getAttribute("data-last-msg-id") || "";
+    const isMineLast = row.getAttribute("data-mine-last") === "1";
+    const eyeSlot = row.querySelector("[data-eye-slot]");
+
+    if (!lastMsgId) {
+      if (eyeSlot) eyeSlot.innerHTML = EYE_OPEN_SVG;
+      return;
+    }
+
+    const seenKey = "bph_seen_" + roomId;
+    const isSeen = localStorage.getItem(seenKey) === lastMsgId;
+
+    if (!isMineLast && !isSeen) {
+      row.classList.add("is-unread");
+      if (eyeSlot) eyeSlot.innerHTML = EYE_CLOSED_SVG;
+    } else {
+      row.classList.remove("is-unread");
+      if (eyeSlot) eyeSlot.innerHTML = EYE_OPEN_SVG;
+    }
+
+    row.addEventListener("click", () => {
+      localStorage.setItem(seenKey, lastMsgId);
     });
   });
 </script>
