@@ -462,7 +462,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
     </div>
 
     <div style="overflow-x:auto;">
-      <table>
+      <div class="kas-table-scroll"><table>
         <thead>
           <tr>
             <th>No</th>
@@ -517,14 +517,14 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
             );
           })}
         </tbody>
-      </table>
+      </table></div>
     </div>
   </div>
 
   <!-- Riwayat Kas Masuk & Kas Keluar -->
   <div class="card">
     <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Buku Kas Masuk &amp; Keluar</h2>
-    <table>
+    <div class="kas-table-scroll"><table>
       <thead>
         <tr>
           <th>Tanggal</th>
@@ -553,6 +553,6 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           ))
         )}
       </tbody>
-    </table>
+    </table></div>
   </div>
 </BaseLayout>

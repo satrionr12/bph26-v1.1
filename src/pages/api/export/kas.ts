@@ -99,7 +99,7 @@ export const GET: APIRoute = async ({ cookies, url }) => {
     status: 200,
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="laporan-kas-${fileSuffix}.csv"`
+      'Content-Disposition': `attachment; filename="laporan-kas-${fileSuffix}${_targetKelas !== "ALL" ? "-kelas-" + _targetKelas.toLowerCase() : ""}.csv"`
     }
   });
 };
