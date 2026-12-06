@@ -366,8 +366,8 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
       if (rutinKnob) rutinKnob.style.transform = isOn ? "translateX(1.35rem)" : "translateX(0)";
       if (rutinDesc) {
         rutinDesc.textContent = isOn
-          ? "ON — Otomatis memperbarui centang biru minggu ke-" + (weekInput?.value || "1")
-          : "OFF — Pemasukan non-rutin (PDH, Acara, dll), tidak mengubah checklist mingguan";
+          ? "Mode input kas rutin diaktifkan." + (weekInput?.value || "1")
+          : "Aktifkan mode kas rutin bila tipe kas masuk adalah kas mingguan kelas";
       }
       if (incomeTypeWrap) incomeTypeWrap.style.display = isOn ? "none" : "block";
       if (incomeTypeInput) {
