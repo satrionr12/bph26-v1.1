@@ -176,9 +176,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
 <BaseLayout title={activeRoom ? `${activeRoom.displayName} — Pesan` : 'Pesan — Biophoriast'} activeNav="messages" theme="grid">
   <section class="wa-shell">
     {!activeRoom ? (
-      <!-- =========================================================
-           LAYAR 1: HALAMAN HISTORI CHAT (WHATSAPP HOME VIEW)
-      ========================================================== -->
+      
       <div class="wa-inbox-card">
         <div class="wa-inbox-header">
           <div>
@@ -195,7 +193,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
           </div>
         </div>
 
-        <!-- Search Bar Histori Chat -->
+        
         <div class="wa-search-wrap">
           <input
             type="search"
@@ -206,7 +204,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
           />
         </div>
 
-        <!-- Daftar Histori Percakapan -->
+        
         <div class="wa-chat-list" id="inbox-chat-list">
           {myRooms.length === 0 ? (
             <div class="wa-empty-state">
@@ -249,7 +247,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
           )}
         </div>
 
-        <!-- Floating Action Button (FAB) ala WhatsApp -->
+        
         <button type="button" id="fab-new-chat" class="wa-fab" title="Buat Chat Baru">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
@@ -259,11 +257,9 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
         </button>
       </div>
     ) : (
-      <!-- =========================================================
-           LAYAR 2: FULL-SCREEN ROOM CHAT (WHATSAPP CONVERSATION VIEW)
-      ========================================================== -->
+      
       <div class="wa-room-card">
-        <!-- Header Room Chat -->
+        
         <header class="wa-room-header">
           <a href="/messages" class="wa-back-btn" aria-label="Kembali ke daftar pesan" title="Kembali">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
@@ -280,7 +276,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
           </div>
         </header>
 
-        <!-- Area Bubble Chat -->
+        
         <div class="wa-messages-area" id="wa-messages-scroll">
           {enrichedMessages.length === 0 ? (
             <div class="wa-room-empty">
@@ -313,7 +309,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
           )}
         </div>
 
-        <!-- Input Bar Bawah -->
+        
         <form method="POST" class="wa-composer" id="wa-composer-form">
           <input type="hidden" name="action" value="send" />
           <input type="hidden" name="room_id" value={activeRoom.id} />
@@ -336,9 +332,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
     )}
   </section>
 
-  <!-- =========================================================
-       MODAL BUAT CHAT BARU (CARI NAMA / 2 DIGIT NIM)
-  ========================================================== -->
+  
   <div id="new-chat-modal" class="wa-modal-backdrop" hidden>
     <div class="wa-modal-box">
       <div class="wa-modal-header">
@@ -397,9 +391,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
     </div>
   </div>
 
-  <!-- =========================================================
-       MODAL BUAT GRUP DISKUSI BARU
-  ========================================================== -->
+  
   <div id="group-modal" class="wa-modal-backdrop" hidden>
     <div class="wa-modal-box" style="max-width:26rem;">
       <div class="wa-modal-header">
