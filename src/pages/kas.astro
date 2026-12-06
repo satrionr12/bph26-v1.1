@@ -34,46 +34,60 @@ if (Astro.request.method === 'POST' && canManageKas) {
   const form = await Astro.request.formData();
   const action = String(form.get('action') ?? '');
 
-  if (action === 'kas_masuk') {
-    const studentId = String(form.get('student_id') ?? '');
-    const amount = Number(form.get('amount') ?? 5000);
-    const weekNumber = Number(form.get('week_number') ?? 1);
+  if (action === "kas_masuk") {
+    const studentId = String(form.get("student_id") ?? "").trim();
+    const amount = Number(form.get("amount") ?? 0);
+    const incomeType = String(form.get("income_type") ?? "").trim() || "Kas Rutin";
+    const description = String(form.get("description") ?? "").trim();
+    const weekRaw = String(form.get("week_number") ?? "").trim();
+    const weekNumber = weekRaw ? Number(weekRaw) : null;
     const today = new Date().toISOString().slice(0, 10);
 
-    if (studentId && amount > 0) {
-      await supabase.from('kas_weekly_records').upsert(
-        {
-          student_id: studentId,
-          week_number: weekNumber,
-          amount,
-          is_paid: true,
-          paid_at: new Date().toISOString(),
-          recorded_by: profile.id
-        },
-        { onConflict: 'student_id,week_number' }
-      );
+    const isKasRutin = incomeType.toLowerCase().includes("rutin") || incomeType.toLowerCase() === "kas";
 
-      await supabase.from('kas_transactions').insert({
-        tx_type: 'income',
-        student_id: studentId,
-        week_number: weekNumber,
+    if (amount > 0) {
+      // Hanya centang checklist mingguan jika pembayaran bertipe Kas Rutin dan memilih mahasiswa
+      if (isKasRutin && studentId && weekNumber && weekNumber >= 1) {
+        await supabase.from("kas_weekly_records").upsert(
+          {
+            student_id: studentId,
+            week_number: weekNumber,
+            amount,
+            is_paid: true,
+            paid_at: new Date().toISOString(),
+            recorded_by: profile.id
+          },
+          { onConflict: "student_id,week_number" }
+        );
+      }
+
+      const categoryLabel = isKasRutin && weekNumber
+        ? `${incomeType} (Minggu ke-${weekNumber})`
+        : incomeType;
+
+      await supabase.from("kas_transactions").insert({
+        tx_type: "income",
+        student_id: studentId || null,
+        week_number: isKasRutin ? weekNumber : null,
         amount,
-        category: `Kas Minggu ke-${weekNumber}`,
-        description: `Pembayaran kas rutin minggu ke-${weekNumber}`,
+        category: categoryLabel,
+        description: description || `Pemasukan: ${categoryLabel}`,
         tx_date: today,
         recorded_by: profile.id
       });
 
-      await dispatchToAppsScript('KAS_MASUK', 'Kas_Masuk', {
+      await dispatchToAppsScript("KAS_MASUK", "Kas_Masuk", {
         actor_name: profile.full_name,
-        student_id: studentId,
-        week_number: weekNumber,
+        student_id: studentId || "-",
+        week_number: weekNumber || 0,
         amount,
+        category: categoryLabel,
         tx_date: today
       });
 
-      return Astro.redirect(`/kas?week=${weekNumber}`);
+      return Astro.redirect(`/kas?week=${weekNumber || activeWeek}&kelas=${activeClassScope}`);
     }
+  }
   } else if (action === 'toggle_status') {
     const studentId = String(form.get('student_id') ?? '');
     const weekNumber = Number(form.get('week_number') ?? activeWeek);
@@ -117,7 +131,7 @@ if (Astro.request.method === 'POST' && canManageKas) {
         description
       });
 
-      return Astro.redirect(`/kas?week=${activeWeek}`);
+      return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}`);
     }
   }
 }
@@ -199,61 +213,117 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
   {canManageKas && (
     <div class="grid grid-2" style="margin-bottom:1.5rem;">
       <!-- Form Kas Masuk -->
-      <div class="card">
-        <h2 style="margin:0 0 0.65rem; font-size:1.15rem;">Input Pembayaran Kas Masuk</h2>
-        <form method="POST" class="grid" style="gap:0.7rem;">
-          <input type="hidden" name="action" value="kas_masuk" />
-          <div>
-            <label for="student_id">Nama Mahasiswa</label>
-            <select id="student_id" name="student_id" required>
-              {(students ?? []).map((s: any, idx: number) => (
-                <option value={s.id}>{String(idx + 1).padStart(2, "0")}. {s.full_name} ({s.nim})</option>
-              ))}
-            </select>
-          </div>
-          <div class="grid grid-2">
-            <div>
-              <label for="amount">Nominal (Rp)</label>
-              <input id="amount" name="amount" type="number" value="5000" min="500" required />
-            </div>
-            <div>
-              <label for="week_number">Kas Minggu Ke-</label>
-              <input id="week_number" name="week_number" type="number" value={activeWeek} min="1" max="32" required />
-            </div>
-          </div>
-          <small style="color:var(--muted);">Tanggal penginputan tercatat otomatis oleh sistem saat disimpan.</small>
-          <button type="submit" class="btn btn-primary">Simpan Kas Masuk</button>
-        </form>
-      </div>
+        <div class="card">
+          <h2 style="margin:0 0 0.65rem; font-size:1.15rem;">Input Pembayaran Kas Masuk</h2>
+          <form method="POST" class="grid" style="gap:0.75rem;">
+            <input type="hidden" name="action" value="kas_masuk" />
 
-      <!-- Form Kas Keluar -->
-      <div class="card">
-        <h2 style="margin:0 0 0.65rem; font-size:1.15rem;">Input Pengeluaran (Kas Keluar)</h2>
-        <form method="POST" class="grid" style="gap:0.7rem;">
-          <input type="hidden" name="action" value="kas_keluar" />
-          <div>
-            <label for="category">Jenis Pembelian / Keperluan</label>
-            <input id="category" name="category" type="text" required placeholder="Contoh: Fotokopi modul, Spidol kelas, Konsumsi rapat" />
-          </div>
-          <div class="grid grid-2">
             <div>
-              <label for="exp_amount">Nominal Keluar (Rp)</label>
-              <input id="exp_amount" name="amount" type="number" min="500" required />
+              <label for="income_type">Jenis / Tipe Pemasukan (Input Teks Bebas)</label>
+              <input
+                id="income_type"
+                name="income_type"
+                type="text"
+                list="income-type-suggestions"
+                placeholder="Ketik bebas: Kas Rutin, Pembayaran PDH, Iuran Acara Angkatan, dll..."
+                required
+              />
+              <datalist id="income-type-suggestions">
+                <option value="Kas Rutin" />
+                <option value="Pembayaran PDH" />
+                <option value="Iuran Acara Angkatan" />
+                <option value="Dana Usaha / Sponsor" />
+                <option value="Kas Tambahan" />
+              </datalist>
             </div>
+
             <div>
-              <label for="tx_date">Tanggal Pengeluaran</label>
-              <input id="tx_date" name="tx_date" type="date" value={new Date().toISOString().slice(0, 10)} required />
+              <label for="student_id">Nama Mahasiswa (Opsional jika non-individu)</label>
+              <select id="student_id" name="student_id">
+                <option value="">-- Umum / Non-Mahasiswa Spesifik --</option>
+                {(students ?? []).map((s: any, idx: number) => (
+                  <option value={s.id}>{String(idx + 1).padStart(2, "0")}. {s.full_name} ({s.nim})</option>
+                ))}
+              </select>
             </div>
-          </div>
-          <div>
-            <label for="description">Keterangan Tambahan</label>
-            <input id="description" name="description" type="text" placeholder="Rincian nota / penerima..." />
-          </div>
-          <button type="submit" class="btn btn-warm">Simpan Kas Keluar</button>
-        </form>
+
+            <div class="grid grid-2">
+              <div>
+                <label for="amount">Nominal (Rp)</label>
+                <input id="amount" name="amount" type="number" value="5000" min="500" required />
+              </div>
+              <div>
+                <label for="week_number">Minggu Ke- (Khusus Kas Rutin)</label>
+                <input id="week_number" name="week_number" type="number" value={activeWeek} min="1" max="32" />
+              </div>
+            </div>
+
+            <div>
+              <label for="inc_description">Catatan / Keterangan Pembayaran</label>
+              <input
+                id="inc_description"
+                name="description"
+                type="text"
+                placeholder="Contoh: Lunas PDH ukuran L, Cicilan 1 acara angkatan, dll..."
+              />
+            </div>
+
+            <small style="color:var(--muted);">Jika diisi "Kas Rutin", status centang biru mingguan otomatis terbarui.</small>
+            <button type="submit" class="btn btn-primary">Simpan Kas Masuk</button>
+          </form>
+        </div>
+
+        <!-- Form Kas Keluar -->
+        <div class="card">
+          <h2 style="margin:0 0 0.65rem; font-size:1.15rem;">Input Pengeluaran (Kas Keluar)</h2>
+          <form method="POST" class="grid" style="gap:0.75rem;">
+            <input type="hidden" name="action" value="kas_keluar" />
+
+            <div>
+              <label for="category">Jenis / Tipe Pengeluaran (Input Teks Bebas)</label>
+              <input
+                id="category"
+                name="category"
+                type="text"
+                list="expense-type-suggestions"
+                placeholder="Ketik bebas: Produksi PDH, Konsumsi Acara, Fotokopi Modul, dll..."
+                required
+              />
+              <datalist id="expense-type-suggestions">
+                <option value="Produksi PDH" />
+                <option value="Konsumsi Acara Angkatan" />
+                <option value="Perlengkapan & Alat Kelas" />
+                <option value="Fotokopi & Print Modul" />
+                <option value="Dana Sosial / Takziah" />
+              </datalist>
+            </div>
+
+            <div class="grid grid-2">
+              <div>
+                <label for="exp_amount">Nominal Keluar (Rp)</label>
+                <input id="exp_amount" name="amount" type="number" min="500" required />
+              </div>
+              <div>
+                <label for="tx_date">Tanggal Pengeluaran</label>
+                <input id="tx_date" name="tx_date" type="date" value={new Date().toISOString().slice(0, 10)} required />
+              </div>
+            </div>
+
+            <div>
+              <label for="description">Rincian / Keterangan Tambahan</label>
+              <input
+                id="description"
+                name="description"
+                type="text"
+                placeholder="Contoh: DP vendor konveksi PDH 50%, Nota toko ATK..."
+              />
+            </div>
+
+            <button type="submit" class="btn btn-warm">Simpan Kas Keluar</button>
+          </form>
+        </div>
       </div>
-    </div>
-  )}
+    )}
 
   <!-- Checklist Status Bayar Mahasiswa (Centang Biru / Merah + Minggu Terlewat) -->
   <div class="card" style="margin-bottom:1.5rem;">
