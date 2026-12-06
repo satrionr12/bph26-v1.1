@@ -312,5 +312,48 @@ const isBphOrPjmk = Boolean(user && nonMemberRoles.length > 0);
       </div>
     </div>
 
-  </body>
+  
+  <script is:inline>
+    document.addEventListener("DOMContentLoaded", () => {
+      const skipTags = new Set(["SCRIPT", "STYLE", "TEXTAREA", "INPUT", "SELECT", "OPTION", "CODE", "PRE", "TITLE"]);
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const targets = [];
+
+      let node;
+      while ((node = walker.nextNode())) {
+        const parent = node.parentElement;
+        if (!parent || skipTags.has(parent.tagName) || parent.closest(".pill-badge-lime")) continue;
+        if (/\([^()]+\)/.test(node.nodeValue || "")) {
+          targets.push(node);
+        }
+      }
+
+      for (const textNode of targets) {
+        const text = textNode.nodeValue || "";
+        const frag = document.createDocumentFragment();
+        let lastIdx = 0;
+        const regex = /\(([^()]+)\)/g;
+        let match;
+
+        while ((match = regex.exec(text)) !== null) {
+          const inside = match[1].trim();
+          if (!inside) continue;
+          if (match.index > lastIdx) {
+            frag.appendChild(document.createTextNode(text.slice(lastIdx, match.index)));
+          }
+          const span = document.createElement("span");
+          span.className = "pill-badge-lime";
+          span.textContent = inside;
+          frag.appendChild(span);
+          lastIdx = regex.lastIndex;
+        }
+
+        if (lastIdx < text.length) {
+          frag.appendChild(document.createTextNode(text.slice(lastIdx)));
+        }
+        textNode.parentNode?.replaceChild(frag, textNode);
+      }
+    });
+  </script>
+</body>
 </html>
