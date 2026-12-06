@@ -25,6 +25,21 @@ const isModerasiMenfess = isKetua || normRoles.some((r) => r.includes("pdd"));
 
 
 const isPjmkRole = isKetua || normRoles.some((r) => r.includes("pjmk") || r.includes("akademik"));
+
+const _normUserRoles: string[] = Array.isArray(profile?.roles) ? profile.roles.map((r: any) => String(r).toLowerCase().trim()) : [];
+const _isGlobalAkademik = _normUserRoles.some((r) => r.includes("ketua") || r === "admin" || r.includes("koor akademik"));
+const _pjmkKeywords = _normUserRoles
+  .filter((r) => r.startsWith("pjmk"))
+  .map((r) => r.replace(/^pjmk[s:-_]*/i, "").trim())
+  .filter(Boolean);
+
+function canManageCourse(courseTitle: string, courseCode?: string): boolean {
+  if (_isGlobalAkademik) return true;
+  if (_pjmkKeywords.length === 0) return false;
+  const target = `${courseTitle || ""} ${courseCode || ""}`.toLowerCase().trim();
+  return _pjmkKeywords.some((kw) => target.includes(kw));
+}
+
 const isPddRole = isKetua || normRoles.some((r) => r.includes("pdd"));
 
 if (Astro.request.method === "POST") {
@@ -52,6 +67,10 @@ if (Astro.request.method === "POST") {
 
     if (courseId && topic) {
       const sb = createSupabaseAdminClient();
+      const { data: targetCourse } = await sb.from("courses").select("title, code").eq("id", courseId).maybeSingle();
+      if (!targetCourse || !canManageCourse(targetCourse.title, targetCourse.code)) {
+        return Astro.redirect("/admin?error=forbidden_course");
+      }
       await sb.from("course_meetings").upsert(
         {
           course_id: courseId,
@@ -110,8 +129,8 @@ if (isPjmkRole) {
     sb.from("courses").select("id, title, code, semester").order("semester", { ascending: true }).order("title", { ascending: true }),
     sb.from("course_meetings").select("id, meeting_number, topic, schedule_update, assignment_info, updated_at, courses(title, code)").order("updated_at", { ascending: false }).limit(8)
   ]);
-  allCourses = cRes.data || [];
-  recentMeetings = mRes.data || [];
+  allCourses = (cRes.data || []).filter((c: any) => canManageCourse(c.title, c.code));
+  recentMeetings = (mRes.data || []).filter((m: any) => canManageCourse(m.courses?.title || "", m.courses?.code || ""));
 }
 
 let recentArticles: any[] = [];

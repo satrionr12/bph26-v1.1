@@ -7,6 +7,22 @@ import { dispatchToAppsScript } from '@lib/apps-script';
 const { profile } = await getAuthenticatedSession(Astro.cookies);
 if (!profile) return Astro.redirect('/login');
 
+
+const _normUserRoles: string[] = Array.isArray(profile?.roles) ? profile.roles.map((r: any) => String(r).toLowerCase().trim()) : [];
+const _isGlobalAkademik = _normUserRoles.some((r) => r.includes("ketua") || r === "admin" || r.includes("koor akademik"));
+const _pjmkKeywords = _normUserRoles
+  .filter((r) => r.startsWith("pjmk"))
+  .map((r) => r.replace(/^pjmk[s:-_]*/i, "").trim())
+  .filter(Boolean);
+
+function canManageCourse(courseTitle: string, courseCode?: string): boolean {
+  if (_isGlobalAkademik) return true;
+  if (_pjmkKeywords.length === 0) return false;
+  const target = `${courseTitle || ""} ${courseCode || ""}`.toLowerCase().trim();
+  return _pjmkKeywords.some((kw) => target.includes(kw));
+}
+
+
 const perms = getPermissions(profile);
 const supabase = createSupabaseServerClient(
   Astro.cookies.get(ACCESS_COOKIE)?.value,
@@ -33,7 +49,9 @@ if (Astro.request.method === 'POST') {
     const scheduleUpdate = String(form.get('schedule_update') ?? '').trim();
 
     if (courseId && topic) {
-      const curationStatus = perms.canCurateAkademik ? 'approved' : 'pending';
+      const { data: _cRow } = await supabase.from("courses").select("title, code").eq("id", courseId).maybeSingle();
+      const _canManageThisMk = Boolean(_cRow && canManageCourse(_cRow.title, _cRow.code));
+      const curationStatus = _canManageThisMk ? "approved" : "pending";
       await supabase.from('course_meetings').upsert(
         {
           course_id: courseId,
@@ -42,11 +60,11 @@ if (Astro.request.method === 'POST') {
           summary,
           material_url: materialUrl || null,
           quiz_url: quizUrl || null,
-          assignment_info: perms.canCurateAkademik ? assignmentInfo || null : null,
-          schedule_update: perms.canCurateAkademik ? scheduleUpdate || null : null,
+          assignment_info: _canManageThisMk ? assignmentInfo || null : null,
+          schedule_update: _canManageThisMk ? scheduleUpdate || null : null,
           curation_status: curationStatus,
           submitted_by: profile.id,
-          curated_by: perms.canCurateAkademik ? profile.id : null,
+          curated_by: _canManageThisMk ? profile.id : null,
           updated_at: new Date().toISOString()
         },
         { onConflict: 'course_id,meeting_number' }
@@ -62,9 +80,14 @@ if (Astro.request.method === 'POST') {
 
       return Astro.redirect(`/akademik?semester=${selectedSemester}&mk=${selectedSlug}&p=${meetingNumber}`);
     }
-  } else if (action === 'curate_approve' && perms.canCurateAkademik) {
-    const meetingId = String(form.get('meeting_id') ?? '');
+  } else if (action === "curate_approve" && perms.canCurateAkademik) {
+    const meetingId = String(form.get("meeting_id") ?? "");
     if (meetingId) {
+      const { data: _mRow } = await supabase.from("course_meetings").select("courses(title, code)").eq("id", meetingId).maybeSingle();
+      const _mkInfo: any = Array.isArray(_mRow?.courses) ? _mRow.courses[0] : _mRow?.courses;
+      if (!_mkInfo || !canManageCourse(_mkInfo.title, _mkInfo.code)) {
+        return Astro.redirect(`/akademik?semester=${selectedSemester}&mk=${selectedSlug}&p=${selectedMeetingNum || 1}`);
+      }
       await supabase
         .from('course_meetings')
         .update({ curation_status: 'approved', curated_by: profile.id })
