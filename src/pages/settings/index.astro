@@ -1,0 +1,123 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession } from '@lib/auth';
+import { createSupabaseAdminClient } from '@lib/supabase';
+
+const { user, profile } = await getAuthenticatedSession(Astro.cookies);
+if (!user || !profile) {
+  return Astro.redirect('/login');
+}
+
+const admin = createSupabaseAdminClient();
+let infoMsg = Astro.url.searchParams.get('info') || '';
+let errMsg = Astro.url.searchParams.get('error') || '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const username = String(form.get('username') || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  const email = String(form.get('email') || '').trim().toLowerCase();
+  const newPassword = String(form.get('new_password') || '');
+
+  if (username && username.length < 3) {
+    errMsg = 'Username minimal 3 karakter (huruf kecil, angka, titik, atau underscore).';
+  } else if (newPassword && newPassword.length < 8) {
+    errMsg = 'Kata sandi baru minimal 8 karakter.';
+  } else {
+    // 1. Update username di tabel profiles
+    if (username && username !== profile.username) {
+      const { error: profErr } = await admin
+        .from('profiles')
+        .update({ username })
+        .eq('id', profile.id);
+      if (profErr) {
+        errMsg = 'Gagal memperbarui username (kemungkinan sudah dipakai): ' + profErr.message;
+      }
+    }
+
+    // 2. Update email dan/atau kata sandi di Supabase Auth
+    if (!errMsg && (email !== user.email || newPassword)) {
+      const authPayload: Record<string, string> = {};
+      if (email && email !== user.email) authPayload.email = email;
+      if (newPassword) authPayload.password = newPassword;
+
+      const { error: authErr } = await admin.auth.admin.updateUserById(user.id, authPayload);
+      if (authErr) {
+        errMsg = 'Gagal memperbarui kredensial Auth: ' + authErr.message;
+      } else if (email && email !== user.email) {
+        await admin.from('profiles').update({ email }).eq('id', profile.id);
+      }
+    }
+
+    if (!errMsg) {
+      return Astro.redirect('/settings?info=' + encodeURIComponent('Pengaturan akun berhasil disimpan.'));
+    }
+  }
+}
+
+const roles: string[] = Array.isArray(profile.roles) ? profile.roles : ['Member'];
+---
+
+<BaseLayout title="Pengaturan Akun — Biophoriast Space" activeNav="settings" theme="grid">
+  <section style="max-width:48rem;margin:0 auto;">
+    <div class="mint-layer-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+        <div>
+          <span class="pill-badge-lime">PENGATURAN AKUN • 2026</span>
+          <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.75rem;margin:0.65rem 0 0.25rem;">
+            {profile.full_name}
+          </h1>
+          <p style="margin:0;font-size:13.5px;color:#475569;">
+            NIM: <strong>{profile.nim}</strong> • Kelas: <strong>{profile.class_name || 'Bioteknologi 2026'}</strong>
+          </p>
+        </div>
+
+        <form method="POST" action="/api/auth/logout" style="margin:0;">
+          <button type="submit" class="btn-danger">Keluar Akun</button>
+        </form>
+      </div>
+
+      <div style="margin-top:1.15rem;padding-top:0.95rem;border-top:1px solid #E2E8F0;display:flex;flex-wrap:wrap;gap:0.4rem;">
+        {roles.map((r) => (
+          <span class="pill-badge-yellow">{r.toUpperCase()}</span>
+        ))}
+      </div>
+    </div>
+
+    {infoMsg && (
+      <div class="grid-card" style="margin-top:1.25rem;background:#DCFCE7 !important;padding:1rem;">
+        <p style="margin:0;font-weight:800;font-size:13px;color:#14532D;">✔ {infoMsg}</p>
+      </div>
+    )}
+
+    {errMsg && (
+      <div class="grid-card" style="margin-top:1.25rem;background:#FEE2E2 !important;padding:1rem;">
+        <p style="margin:0;font-weight:800;font-size:13px;color:#991B1B;">⚠ {errMsg}</p>
+      </div>
+    )}
+
+    <div class="grid-card" style="margin-top:1.5rem;">
+      <h2 style="font-size:1.15rem;font-weight:800;margin:0 0 0.35rem;">Atur Username, Email & Kata Sandi</h2>
+      <p style="font-size:13px;color:#475569;margin:0 0 1.15rem;">
+        Kosongkan kolom kata sandi jika hanya ingin mengubah username atau alamat email.
+      </p>
+
+      <form method="POST" style="display:flex;flex-direction:column;gap:0.95rem;">
+        <div>
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" value={profile.username || ''} class="neo-input" required />
+        </div>
+        <div>
+          <label for="email">Alamat Email</label>
+          <input id="email" name="email" type="email" value={user.email || profile.email || ''} class="neo-input" required />
+        </div>
+        <div>
+          <label for="new_password">Kata Sandi Baru</label>
+          <input id="new_password" name="new_password" type="password" placeholder="Minimal 8 karakter (opsional)..." class="neo-input" />
+        </div>
+        <div>
+          <button type="submit" class="btn-mint">Simpan Perubahan Akun</button>
+        </div>
+      </form>
+    </div>
+  </section>
+</BaseLayout>

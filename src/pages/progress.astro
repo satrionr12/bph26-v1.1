@@ -1,117 +1,123 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
-import { createSupabaseServerClient } from '@lib/supabase';
+import { createSupabaseAdminClient } from '@lib/supabase';
 
-const supabase = createSupabaseServerClient();
-const queryKey = (Astro.url.searchParams.get('key') || '').trim().toUpperCase();
+const admin = createSupabaseAdminClient();
+const rawKey = String(Astro.url.searchParams.get('key') || '').trim().toUpperCase();
 
 let ticket: any = null;
 let updates: any[] = [];
 let notFound = false;
 
-if (queryKey) {
-  const { data: ticketData } = await supabase
+if (rawKey) {
+  const { data: foundTicket } = await admin
     .from('tickets')
-    .select('*')
-    .eq('unique_key', queryKey)
+    .select('id, unique_key, source_type, category_badge, summary, status, created_at, updated_at')
+    .ilike('unique_key', rawKey)
     .maybeSingle();
 
-  if (ticketData) {
-    ticket = ticketData;
-    const { data: updateRows } = await supabase
+  if (foundTicket) {
+    ticket = foundTicket;
+    const { data: updateRows } = await admin
       .from('ticket_updates')
-      .select('*')
-      .eq('ticket_key', queryKey)
+      .select('id, status_label, note, updated_by_role, created_at')
+      .eq('ticket_id', foundTicket.id)
       .order('created_at', { ascending: true });
     updates = updateRows || [];
   } else {
     notFound = true;
   }
 }
+
+function formatWaktu(iso: string) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return (
+    d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) +
+    ' • ' +
+    d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) +
+    ' WIB'
+  );
+}
 ---
 
-<BaseLayout title="Progress — Pemantauan Tindaklanjut" activeNav="progress" theme="grid">
-  <section style="max-width:52rem;margin:0 auto;padding:2.5rem 1.25rem 5rem;">
-    <!-- Card Pencarian Key -->
-    <div class="grid-card">
-      <span class="pill-badge-lime">HALAMAN PUBLIK • PEMANTAUAN</span>
-      <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:2rem;margin:0.75rem 0 0.5rem;">
-        Progress
+<BaseLayout title="Progress Tiket — Biophoriast Space" activeNav="progress" theme="grid">
+  <section style="max-width:52rem;margin:1rem auto 4rem;">
+    <div class="mint-layer-card">
+      <span class="pill-badge-lime">TRANSPARANSI HANDLING</span>
+      <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.85rem;margin:0.65rem 0 0.35rem;">
+        Lacak Progress Tiket RUAS & Sharing
       </h1>
-      <p style="font-size:13.5px;line-height:1.6;color:#475569;margin:0 0 1.25rem;">
-        Masukkan unique key yang kamu dapatkan setelah submit form Ruas atau Sharing (dengan opsi perlu tindak lanjut) untuk melihat timeline tindaklanjut. Contoh key uji coba:
-        <code style="font-weight:700;color:#0B1220;">BIO-RUAS-8821</code> atau
-        <code style="font-weight:700;color:#0B1220;">BIO-SHR-4419</code>.
+      <p style="font-size:13.5px;color:#475569;margin:0 0 1.25rem;line-height:1.55;">
+        Masukkan <strong>Unique Key</strong> (contoh: <code>BIO-SHR-4821</code> atau <code>BIO-RUAS-1094</code>) yang kamu peroleh setelah mengirim aspirasi atau sharing.
       </p>
 
-      <form method="GET" action="/progress" style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center;">
-        <div style="flex:1 1 260px;">
-          <input
-            type="text"
-            name="key"
-            value={queryKey}
-            placeholder="Masukkan unique key (misal: BIO-RUAS-8821)"
-            class="neo-input"
-            required
-          />
-        </div>
-        <button type="submit" class="btn-mint">Cek Timeline</button>
+      <form method="GET" style="display:flex;flex-wrap:wrap;gap:0.65rem;">
+        <input
+          type="text"
+          name="key"
+          value={rawKey}
+          placeholder="Masukkan kode tiket (mis. BIO-SHR-1234)..."
+          class="neo-input"
+          style="flex:1;min-width:220px;text-transform:uppercase;font-weight:700;"
+          required
+        />
+        <button type="submit" class="btn-mint">Lacak Tiket →</button>
       </form>
     </div>
 
     {notFound && (
-      <div class="grid-card" style="margin-top:1.5rem;border-color:#DC2626;">
-        <p style="margin:0;font-weight:700;color:#DC2626;font-size:14px;">
-          Unique key "{queryKey}" tidak ditemukan. Periksa kembali kode tiket dari halaman Ruas atau Sharing.
+      <div class="grid-card" style="margin-top:1.5rem;background:#FEE2E2 !important;">
+        <div style="font-weight:800;font-size:14px;color:#991B1B;">
+          ⚠ Tiket dengan kode "{rawKey}" tidak ditemukan.
+        </div>
+        <p style="margin:0.35rem 0 0;font-size:13px;color:#7F1D1D;">
+          Pastikan huruf dan angka kode tiket sudah sesuai tanpa spasi tambahan.
         </p>
       </div>
     )}
 
     {ticket && (
       <div class="grid-card" style="margin-top:1.5rem;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
-          <span class="pill-badge-lime">{ticket.unique_key}</span>
-          <span style="font-weight:800;font-size:13px;color:#0044CC;">
-            {ticket.category_badge || `${ticket.source_type} (Handling)`}
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.6rem;padding-bottom:1rem;border-bottom:1.5px solid #E2E8F0;">
+          <div>
+            <span class="pill-badge-lime">{ticket.unique_key}</span>
+            <span class="pill-badge-yellow" style="margin-left:0.4rem;">{ticket.category_badge || ticket.source_type}</span>
+          </div>
+          <span style="padding:0.35rem 0.9rem;border-radius:9999px;background:#0044CC;color:#FFFFFF;font-weight:800;font-size:12px;">
+            Status: {ticket.status || 'Diterima'}
           </span>
         </div>
 
-        <p style="margin:1rem 0 1.5rem;font-size:14px;line-height:1.6;color:#1E293B;">
-          {ticket.summary}
-        </p>
-
-        <h2 style="font-size:1rem;font-weight:800;margin:0 0 0.85rem;">Timeline Tindaklanjut</h2>
-
-        {updates.length === 0 ? (
-          <div style="padding:1rem;border-radius:1rem;background:#F8FAFC;border:1px solid #E2E8F0;font-size:13px;color:#475569;">
-            Laporan telah diterima secara anonim oleh Kosma A, Kosma B, Humas, dan Ketua Angkatan. Menunggu catatan tindak lanjut pertama.
+        <div style="margin-top:1rem;">
+          <div style="font-size:11.5px;font-weight:700;color:#64748B;">
+            Dikirim pada {formatWaktu(ticket.created_at)}
           </div>
-        ) : (
-          <div style="display:flex;flex-direction:column;gap:0.75rem;">
-            {updates.map((upd) => (
-              <div style="padding:1rem 1.15rem;border-radius:1rem;background:#F8FAFC;border:1px solid #E2E8F0;">
-                <div style="font-size:11px;font-weight:800;color:#15803D;">
-                  {new Date(upd.created_at).toLocaleDateString('id-ID', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric'
-                  })}{' '}
-                  •{' '}
-                  {new Date(upd.created_at).toLocaleTimeString('id-ID', {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })}
+          <p style="margin:0.5rem 0 0;font-size:14px;line-height:1.65;color:#0B1220;white-space:pre-line;">
+            {ticket.summary}
+          </p>
+        </div>
+
+        <div style="margin-top:1.5rem;padding-top:1rem;border-top:1.5px solid #E2E8F0;">
+          <h2 style="font-size:1rem;font-weight:800;margin:0 0 0.85rem;">Timeline Tindak Lanjut Pengurus</h2>
+          {updates.length === 0 ? (
+            <div style="padding:0.95rem;border-radius:0.9rem;background:#F8FAFC;border:1px solid #CBD5E1;font-size:13px;color:#475569;">
+              Laporan sudah masuk ke kotak masuk Kosma A/B, Humas, dan Ketua Angkatan. Belum ada catatan progres tambahan.
+            </div>
+          ) : (
+            <div style="display:flex;flex-direction:column;gap:0.75rem;">
+              {updates.map((u: any) => (
+                <div style="padding:0.9rem 1rem;border-radius:0.95rem;background:#F8FAFC;border:1.5px solid #0B1220;">
+                  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.4rem;font-size:12px;">
+                    <strong style="color:#0044CC;">{u.status_label} • {u.updated_by_role || 'Pengurus BPH'}</strong>
+                    <span style="color:#64748B;">{formatWaktu(u.created_at)}</span>
+                  </div>
+                  <p style="margin:0.4rem 0 0;font-size:13.5px;color:#0B1220;white-space:pre-line;">{u.note}</p>
                 </div>
-                <div style="font-weight:800;font-size:14.5px;margin-top:0.2rem;color:#0B1220;">
-                  {upd.stage_title}
-                </div>
-                <div style="font-size:13px;color:#475569;margin-top:0.2rem;line-height:1.5;">
-                  {upd.notes}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     )}
   </section>

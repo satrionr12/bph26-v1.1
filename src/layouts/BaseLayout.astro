@@ -4,7 +4,7 @@ import { getAuthenticatedSession } from "@lib/auth";
 
 interface Props {
   title?: string;
-  activeNav?: 'home' | 'ruas' | 'menfess' | 'sharing' | 'akademik' | 'progress' | 'login' | 'dashboard' | 'admin' | 'profile';
+  activeNav?: 'home' | 'voice' | 'akademik' | 'progress' | 'login' | 'dashboard' | 'messages' | 'notifications' | 'settings' | 'workspace';
   theme?: 'cobalt' | 'grid';
 }
 
@@ -18,7 +18,7 @@ const { user, profile } = await getAuthenticatedSession(Astro.cookies);
 const rawRoles: string[] = Array.isArray(profile?.roles) ? profile.roles : [];
 const nonMemberRoles = rawRoles.filter((r) => r.toLowerCase().trim() !== 'member');
 const badgeLabel = !user ? 'SPACE' : nonMemberRoles.length > 0 ? nonMemberRoles[0].toUpperCase() : 'MEMBER';
-const isBphOrPjmk = nonMemberRoles.length > 0;
+const isBphOrPjmk = Boolean(user && nonMemberRoles.length > 0);
 ---
 
 <!doctype html>
@@ -36,21 +36,88 @@ const isBphOrPjmk = nonMemberRoles.length > 0;
   </head>
   <body class={theme === 'grid' ? 'page-grid' : 'theme-cobalt'}>
     <header class="sticky">
-      <div style="max-width:82rem;margin:0 auto;padding:0.9rem 1.5rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.85rem;">
+      <div style="max-width:84rem;margin:0 auto;padding:0.85rem 1.25rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;">
         <!-- Brand + Role Badge -->
-        <a href="/" class="group">
+        <a href={user ? "/dashboard" : "/"} class="group">
           <span>BIOPHORIAST</span>
           <span>{badgeLabel}</span>
         </a>
 
-        <!-- Right Capsule Nav + Menu Button -->
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.65rem;">
-          <nav class="nav-pill-group" aria-label="Navigasi Utama">
-            <a href="/" class={`nav-pill-item ${activeNav === 'home' ? 'is-active' : ''}`}>Home</a>
-            <a href="/voice/ruas" class={`nav-pill-item ${activeNav === 'ruas' ? 'is-active' : ''}`}>Ruas</a>
-            <a href="/voice/menfess" class={`nav-pill-item ${activeNav === 'menfess' ? 'is-active' : ''}`}>Menfess</a>
-            <a href="/voice/sharing" class={`nav-pill-item ${activeNav === 'sharing' ? 'is-active' : ''}`}>Sharing</a>
-            <a href="/akademik" class={`nav-pill-item ${activeNav === 'akademik' ? 'is-active' : ''}`}>Learning Center</a>
+        <!-- Desktop Capsule Nav + Mobile/Full Menu Drawer Button -->
+        <div style="display:flex;align-items:center;gap:0.6rem;">
+          <nav class="nav-pill-group desktop-only-nav" aria-label="Navigasi Utama">
+            <!-- Dropdown Voice (Selalu Ada) -->
+            <div class="nav-dropdown">
+              <button type="button" class={`nav-pill-item ${activeNav === 'voice' ? 'is-active' : ''}`}>
+                <span>Voice</span>
+                <span style="font-size:10px;">▼</span>
+              </button>
+              <div class="nav-dropdown-menu">
+                <a href="/voice/ruas">
+                  <div class="dd-title">Ruas</div>
+                  <div class="dd-sub">Ruang Aspirasi Angkatan</div>
+                </a>
+                <a href="/voice/menfess">
+                  <div class="dd-title">Menfess</div>
+                  <div class="dd-sub">Mention & Confess</div>
+                </a>
+                <a href="/voice/sharing">
+                  <div class="dd-title">Sharing</div>
+                  <div class="dd-sub">From Sharing to Handling</div>
+                </a>
+              </div>
+            </div>
+
+            <!-- Dropdown Akademik (Selalu Ada) -->
+            <div class="nav-dropdown">
+              <button type="button" class={`nav-pill-item ${activeNav === 'akademik' ? 'is-active' : ''}`}>
+                <span>Akademik</span>
+                <span style="font-size:10px;">▼</span>
+              </button>
+              <div class="nav-dropdown-menu">
+                <a href="/akademik">
+                  <div class="dd-title">Learning Center</div>
+                  <div class="dd-sub">Folder Mata Kuliah & 14 Pertemuan</div>
+                </a>
+                <a href="/tradeoff-mk">
+                  <div class="dd-title">Trade-Off MK</div>
+                  <div class="dd-sub">Tukar Skill & Peer Learning</div>
+                </a>
+              </div>
+            </div>
+
+            {!user ? (
+              /* === NAVBAR PUBLIK (SEBELUM LOGIN) === */
+              <>
+                <a href="/progress" class={`nav-pill-item ${activeNav === 'progress' ? 'is-active' : ''}`}>
+                  Progress
+                </a>
+                <a href="/login" class={`nav-pill-item ${activeNav === 'login' ? 'is-active' : ''}`}>
+                  Login
+                </a>
+              </>
+            ) : (
+              /* === NAVBAR MAHASISWA LOGIN === */
+              <>
+                <a href="/dashboard" class={`nav-pill-item ${activeNav === 'dashboard' ? 'is-active' : ''}`}>
+                  Beranda
+                </a>
+                <a href="/messages" class={`nav-pill-item ${activeNav === 'messages' ? 'is-active' : ''}`}>
+                  Pesan
+                </a>
+                <a href="/notifications" class={`nav-pill-item ${activeNav === 'notifications' ? 'is-active' : ''}`}>
+                  Notifikasi
+                </a>
+                <a href="/settings" class={`nav-pill-item ${activeNav === 'settings' ? 'is-active' : ''}`}>
+                  Pengaturan
+                </a>
+                {isBphOrPjmk && (
+                  <a href="/admin" class={`nav-pill-item ${activeNav === 'workspace' ? 'is-active' : ''}`}>
+                    Workspace
+                  </a>
+                )}
+              </>
+            )}
           </nav>
 
           <button id="open-drawer-btn" type="button" aria-label="Buka Menu Lengkap">
@@ -67,16 +134,17 @@ const isBphOrPjmk = nonMemberRoles.length > 0;
       <slot />
     </main>
 
+    <!-- Slide-over Drawer (Responsif Mobile & Desktop) -->
     <div id="menu-drawer-backdrop" class="hidden">
       <aside id="menu-drawer-panel" aria-label="Menu Lengkap">
         <div>
           <div>
-            <span>MENU LENGKAP</span>
+            <span>{user ? `${profile?.full_name || 'MAHASISWA'} • ${badgeLabel}` : 'BIOPHORIAST SPACE'}</span>
             <button id="close-drawer-btn" type="button" aria-label="Tutup Menu">✕</button>
           </div>
           <div class="space-y-2.5">
             <a href="/">
-              <div>Home</div>
+              <div>Homepage Publik</div>
               <div>Halaman utama & info kegiatan angkatan</div>
             </a>
             <a href="/voice/ruas">
@@ -92,39 +160,48 @@ const isBphOrPjmk = nonMemberRoles.length > 0;
               <div>From Sharing to Handling</div>
             </a>
             <a href="/progress">
-              <div>Progress</div>
-              <div>Cek timeline tindaklanjut tiket Ruas/Sharing</div>
+              <div>Progress Tiket</div>
+              <div>Lacak tindaklanjut tiket Ruas / Sharing</div>
             </a>
             <a href="/akademik">
               <div>Learning Center</div>
-              <div>Folder Mata Kuliah & 14 Pertemuan</div>
+              <div>Materi 14 Pertemuan & Evaluasi CPMK</div>
             </a>
             <a href="/tradeoff-mk">
               <div>Trade-Off MK</div>
-              <div>Tukar skill & peer learning</div>
+              <div>Peer learning & kolaborasi belajar</div>
             </a>
-            {user ? (
+
+            {!user ? (
+              <a href="/login">
+                <div>Login</div>
+                <div>Masuk menggunakan NIM atau Email terdaftar</div>
+              </a>
+            ) : (
               <>
                 <a href="/dashboard">
                   <div>Beranda Mahasiswa</div>
-                  <div>Feed diskusi & pengumuman angkatan</div>
+                  <div>Feed diskusi & informasi angkatan</div>
+                </a>
+                <a href="/messages">
+                  <div>Pesan</div>
+                  <div>Pesan langsung antar mahasiswa</div>
+                </a>
+                <a href="/notifications">
+                  <div>Notifikasi</div>
+                  <div>Pemberitahuan tugas, jadwal & interaksi</div>
+                </a>
+                <a href="/settings">
+                  <div>Pengaturan Akun</div>
+                  <div>Atur username, ganti email & ganti sandi</div>
                 </a>
                 {isBphOrPjmk && (
                   <a href="/admin">
-                    <div>Panel Kerja BPH ({badgeLabel})</div>
-                    <div>Akses ruang kerja sesuai divisi jabatan</div>
+                    <div>Workspace BPH ({badgeLabel})</div>
+                    <div>Ruang kerja khusus sesuai divisi jabatan</div>
                   </a>
                 )}
-                <a href="/profile">
-                  <div>Profil & Akun</div>
-                  <div>{profile?.full_name || user.email} ({profile?.nim || 'Mahasiswa'})</div>
-                </a>
               </>
-            ) : (
-              <a href="/login">
-                <div>Masuk</div>
-                <div>Login akun mahasiswa & pengurus BPH</div>
-              </a>
             )}
           </div>
         </div>
@@ -150,6 +227,21 @@ const isBphOrPjmk = nonMemberRoles.length > 0;
       closeBtn?.addEventListener('click', closeDrawer);
       backdrop?.addEventListener('click', (e) => { if (e.target === backdrop) closeDrawer(); });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+
+      // Klik dropdown pada perangkat sentuh / tablet
+      document.querySelectorAll('.nav-dropdown > button').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const parent = btn.parentElement;
+          document.querySelectorAll('.nav-dropdown').forEach((el) => {
+            if (el !== parent) el.classList.remove('open');
+          });
+          parent?.classList.toggle('open');
+        });
+      });
+      document.addEventListener('click', () => {
+        document.querySelectorAll('.nav-dropdown').forEach((el) => el.classList.remove('open'));
+      });
     </script>
   </body>
 </html>
