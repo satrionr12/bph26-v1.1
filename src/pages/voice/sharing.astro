@@ -1,8 +1,8 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
-import { createSupabaseAdminClient } from '@lib/supabase';
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@lib/supabase';
 
-const admin = createSupabaseAdminClient();
+let admin: any; try { admin = createSupabaseAdminClient(); } catch { admin = createSupabaseServerClient(); }
 let createdKey = '';
 let errMsg = '';
 
@@ -22,7 +22,7 @@ if (Astro.request.method === 'POST') {
       source_type: 'SHARING',
       category_badge: needHandling ? 'SHARING (Handling)' : 'SHARING (Anonim)',
       summary: message,
-      status: needHandling ? 'Perlu Tindak Lanjut' : 'Diterima'
+      current_step: 1, current_step: 1, status: 'Diterima'
     });
 
     if (error) {

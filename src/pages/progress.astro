@@ -1,8 +1,14 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
-import { createSupabaseAdminClient } from '@lib/supabase';
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@lib/supabase';
 
-const admin = createSupabaseAdminClient();
+let db: any;
+try {
+  db = createSupabaseAdminClient();
+} catch {
+  db = createSupabaseServerClient();
+}
+
 const rawKey = String(Astro.url.searchParams.get('key') || '').trim().toUpperCase();
 
 let ticket: any = null;
@@ -10,18 +16,19 @@ let updates: any[] = [];
 let notFound = false;
 
 if (rawKey) {
-  const { data: foundTicket } = await admin
+  const { data: foundTicket } = await db
     .from('tickets')
-    .select('id, unique_key, source_type, category_badge, summary, status, created_at, updated_at')
+    .select('*')
     .ilike('unique_key', rawKey)
     .maybeSingle();
 
   if (foundTicket) {
     ticket = foundTicket;
-    const { data: updateRows } = await admin
+    const { data: updateRows } = await db
       .from('ticket_updates')
-      .select('id, status_label, note, updated_by_role, created_at')
-      .eq('ticket_id', foundTicket.id)
+      .select('*')
+      .ilike('ticket_key', foundTicket.unique_key)
+      .order('step_number', { ascending: true })
       .order('created_at', { ascending: true });
     updates = updateRows || [];
   } else {
@@ -39,17 +46,24 @@ function formatWaktu(iso: string) {
     ' WIB'
   );
 }
+
+const stepMilestones = [
+  { num: 1, title: 'Diterima', desc: 'Laporan masuk secara anonim' },
+  { num: 2, title: 'Koordinasi', desc: 'Pemetaan & pembahasan tim' },
+  { num: 3, title: 'Tindak Lanjut', desc: 'Eksekusi solusi di lapangan' },
+  { num: 4, title: 'Clear', desc: 'Masalah tuntas & terverifikasi' }
+];
 ---
 
-<BaseLayout title="Progress Tiket, Biophoriast Space" activeNav="progress" theme="grid">
-  <section style="max-width:52rem;margin:1rem auto 4rem;">
+<BaseLayout title="Progress Tiket — Biophoriast Space" activeNav="progress" theme="grid">
+  <section style="max-width:54rem;margin:1rem auto 4rem;">
     <div class="mint-layer-card">
       <span class="pill-badge-lime">TRANSPARANSI HANDLING</span>
       <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.85rem;margin:0.65rem 0 0.35rem;">
         Lacak Progress Tiket RUAS & Sharing
       </h1>
       <p style="font-size:13.5px;color:#475569;margin:0 0 1.25rem;line-height:1.55;">
-        Masukkan <strong>Unique Key</strong> (contoh: <code>BIO-SHR-4821</code> atau <code>BIO-RUAS-1094</code>) yang kamu peroleh setelah mengirim aspirasi atau sharing.
+        Masukkan <strong>Unique Key</strong> (contoh: <code>BIO-SHR-8521</code> atau <code>BIO-RUAS-1094</code>) untuk memantau posisi tahapan penanganan secara bertahap hingga status <strong>CLEAR</strong>.
       </p>
 
       <form method="GET" style="display:flex;flex-wrap:wrap;gap:0.65rem;">
@@ -57,7 +71,7 @@ function formatWaktu(iso: string) {
           type="text"
           name="key"
           value={rawKey}
-          placeholder="Masukkan kode tiket (mis. BIO-SHR-1234)..."
+          placeholder="Masukkan kode tiket (mis. BIO-SHR-8521)..."
           class="neo-input"
           style="flex:1;min-width:220px;text-transform:uppercase;font-weight:700;"
           required
@@ -77,48 +91,83 @@ function formatWaktu(iso: string) {
       </div>
     )}
 
-    {ticket && (
-      <div class="grid-card" style="margin-top:1.5rem;">
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.6rem;padding-bottom:1rem;border-bottom:1.5px solid #E2E8F0;">
-          <div>
-            <span class="pill-badge-lime">{ticket.unique_key}</span>
-            <span class="pill-badge-yellow" style="margin-left:0.4rem;">{ticket.category_badge || ticket.source_type}</span>
-          </div>
-          <span style="padding:0.35rem 0.9rem;border-radius:9999px;background:#0044CC;color:#FFFFFF;font-weight:800;font-size:12px;">
-            Status: {ticket.status || 'Diterima'}
-          </span>
-        </div>
-
-        <div style="margin-top:1rem;">
-          <div style="font-size:11.5px;font-weight:700;color:#64748B;">
-            Dikirim pada {formatWaktu(ticket.created_at)}
-          </div>
-          <p style="margin:0.5rem 0 0;font-size:14px;line-height:1.65;color:#0B1220;white-space:pre-line;">
-            {ticket.summary}
-          </p>
-        </div>
-
-        <div style="margin-top:1.5rem;padding-top:1rem;border-top:1.5px solid #E2E8F0;">
-          <h2 style="font-size:1rem;font-weight:800;margin:0 0 0.85rem;">Timeline Tindak Lanjut Pengurus</h2>
-          {updates.length === 0 ? (
-            <div style="padding:0.95rem;border-radius:0.9rem;background:#F8FAFC;border:1px solid #CBD5E1;font-size:13px;color:#475569;">
-              Laporan sudah masuk ke kotak masuk Kosma A/B, Humas, dan Ketua Angkatan. Belum ada catatan progres tambahan.
+    {ticket && (() => {
+      const currentStep = Number(ticket.current_step || 1);
+      return (
+        <div class="grid-card" style="margin-top:1.5rem;">
+          <!-- Header Tiket -->
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.6rem;padding-bottom:1rem;border-bottom:1.5px solid #E2E8F0;">
+            <div>
+              <span class="pill-badge-lime">{ticket.unique_key}</span>
+              <span class="pill-badge-yellow" style="margin-left:0.4rem;">{ticket.category_badge || ticket.source_type}</span>
             </div>
-          ) : (
-            <div style="display:flex;flex-direction:column;gap:0.75rem;">
+            <span style={`padding:0.35rem 0.95rem;border-radius:9999px;font-weight:800;font-size:12px;border:1.5px solid #0B1220;background:${currentStep >= 4 ? '#4CE68A' : '#0044CC'};color:${currentStep >= 4 ? '#0B1220' : '#FFFFFF'};`}>
+              {currentStep >= 4 ? '✔ STATUS: CLEAR' : `Tahap ${currentStep} dari 4 • ${ticket.status || 'Diproses'}`}
+            </span>
+          </div>
+
+          <!-- Stepper Visual 4 Tahap Bertahap -->
+          <div style="margin-top:1.25rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.75rem;">
+            {stepMilestones.map((m) => {
+              const isDone = currentStep >= m.num;
+              const isCurrent = currentStep === m.num;
+              return (
+                <div style={`padding:0.85rem;border-radius:1rem;border:1.5px solid #0B1220;background:${isDone ? '#DCFCE7' : '#F8FAFC'};box-shadow:${isCurrent ? '3px 3px 0 #0B1220' : 'none'};`}>
+                  <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;">
+                    <span>TAHAP {m.num}</span>
+                    <span>{isDone ? '✔' : '○'}</span>
+                  </div>
+                  <div style="font-weight:800;font-size:13.5px;margin-top:0.25rem;color:#0B1220;">{m.title}</div>
+                  <div style="font-size:11px;color:#475569;margin-top:2px;">{m.desc}</div>
+                </div>
+              );
+            })}
+          </div>
+
+          <!-- Ringkasan Laporan -->
+          <div style="margin-top:1.35rem;padding-top:1rem;border-top:1.5px solid #E2E8F0;">
+            <div style="font-size:11.5px;font-weight:700;color:#64748B;">
+              Laporan Masuk • {formatWaktu(ticket.created_at)}
+            </div>
+            <p style="margin:0.5rem 0 0;font-size:14px;line-height:1.65;color:#0B1220;white-space:pre-line;">
+              {ticket.summary}
+            </p>
+          </div>
+
+          <!-- Timeline Vertikal Kronologis -->
+          <div style="margin-top:1.5rem;padding-top:1rem;border-top:1.5px solid #E2E8F0;">
+            <h2 style="font-size:1rem;font-weight:800;margin:0 0 1rem;">Timeline Tindak Lanjut Pengurus</h2>
+
+            <div style="position:relative;padding-left:1.5rem;border-left:2.5px solid #0B1220;display:flex;flex-direction:column;gap:1rem;">
+              <!-- Node Otomatis Tahap 1 -->
+              <div style="position:relative;padding:0.9rem 1rem;border-radius:0.95rem;background:#F8FAFC;border:1.5px solid #0B1220;">
+                <span style="position:absolute;left:-1.95rem;top:1rem;width:0.85rem;height:0.85rem;border-radius:9999px;background:#A3FF00;border:2px solid #0B1220;"></span>
+                <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.4rem;font-size:11.5px;">
+                  <strong style="color:#0044CC;">Tahap 1: Laporan Diterima Sistem</strong>
+                  <span style="color:#64748B;">{formatWaktu(ticket.created_at)}</span>
+                </div>
+                <p style="margin:0.35rem 0 0;font-size:13px;color:#334155;">
+                  Tiket anonim diteruskan ke kotak masuk Kosma A, Kosma B, Humas, dan Ketua Angkatan.
+                </p>
+              </div>
+
+              <!-- Node Tahapan Lanjutan dari Pengurus -->
               {updates.map((u: any) => (
-                <div style="padding:0.9rem 1rem;border-radius:0.95rem;background:#F8FAFC;border:1.5px solid #0B1220;">
-                  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.4rem;font-size:12px;">
-                    <strong style="color:#0044CC;">{u.status_label} • {u.updated_by_role || 'Pengurus BPH'}</strong>
+                <div style={`position:relative;padding:0.9rem 1rem;border-radius:0.95rem;border:1.5px solid #0B1220;background:${Number(u.step_number) >= 4 ? '#DCFCE7' : '#FFFFFF'};`}>
+                  <span style={`position:absolute;left:-1.95rem;top:1rem;width:0.85rem;height:0.85rem;border-radius:9999px;border:2px solid #0B1220;background:${Number(u.step_number) >= 4 ? '#4CE68A' : '#0044CC'};`}></span>
+                  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.4rem;font-size:11.5px;">
+                    <strong style="color:#0044CC;">{u.stage_title} • Oleh {u.author_role}</strong>
                     <span style="color:#64748B;">{formatWaktu(u.created_at)}</span>
                   </div>
-                  <p style="margin:0.4rem 0 0;font-size:13.5px;color:#0B1220;white-space:pre-line;">{u.note}</p>
+                  <p style="margin:0.4rem 0 0;font-size:13.5px;color:#0B1220;white-space:pre-line;line-height:1.55;">
+                    {u.notes}
+                  </p>
                 </div>
               ))}
             </div>
-          )}
+          </div>
         </div>
-      </div>
-    )}
+      );
+    })()}
   </section>
 </BaseLayout>

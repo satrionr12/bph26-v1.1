@@ -1,10 +1,9 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
-import { createSupabaseAdminClient } from '@lib/supabase';
-import { getAuthenticatedSession } from '@lib/auth';
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@lib/supabase';
+import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE } from '@lib/auth';
 
 const { user, profile } = await getAuthenticatedSession(Astro.cookies);
-
 if (!user || !profile) {
   return Astro.redirect('/login');
 }
@@ -24,9 +23,26 @@ if (!canReadInbox) {
   return Astro.redirect('/dashboard');
 }
 
-const admin = createSupabaseAdminClient();
+// Gunakan admin client jika tersedia, fallback ke server client agar tidak gagal saat env berbeda
+let db: any;
+try {
+  db = createSupabaseAdminClient();
+} catch {
+  db = createSupabaseServerClient(
+    Astro.cookies.get(ACCESS_COOKIE)?.value,
+    Astro.cookies.get(REFRESH_COOKIE)?.value
+  );
+}
+
 let feedbackMsg = '';
 let feedbackErr = '';
+
+const STAGES: Record<number, { label: string; badge: string }> = {
+  1: { label: 'Tahap 1: Diterima & Verifikasi Awal', badge: 'Diterima' },
+  2: { label: 'Tahap 2: Pemetaan & Koordinasi Internal', badge: 'Koordinasi' },
+  3: { label: 'Tahap 3: Eksekusi & Tindak Lanjut Lapangan', badge: 'Ditindaklanjuti' },
+  4: { label: 'Tahap 4: Clear & Selesai', badge: 'CLEAR' }
+};
 
 if (Astro.request.method === 'POST') {
   if (!canWriteProgress) {
@@ -34,45 +50,64 @@ if (Astro.request.method === 'POST') {
   } else {
     const form = await Astro.request.formData();
     const ticketKey = String(form.get('ticket_key') || '').trim().toUpperCase();
+    const targetStep = Number(form.get('step_number') || 0);
     const stageTitle = String(form.get('stage_title') || '').trim();
     const notes = String(form.get('notes') || '').trim();
 
-    if (!ticketKey || !stageTitle || !notes) {
+    if (!ticketKey || !targetStep || !stageTitle || !notes) {
       feedbackErr = 'Semua kolom wajib diisi.';
     } else {
-      const { data: existing } = await admin
+      const { data: existing, error: findErr } = await db
         .from('tickets')
-        .select('unique_key')
-        .eq('unique_key', ticketKey)
+        .select('*')
+        .ilike('unique_key', ticketKey)
         .maybeSingle();
 
-      if (!existing) {
-        feedbackErr = `Unique key "${ticketKey}" tidak ditemukan di kotak masuk tiket.`;
+      if (findErr || !existing) {
+        feedbackErr = `Unique key "${ticketKey}" tidak ditemukan di database tiket.`;
       } else {
-        const authorRole = isKetua ? 'Ketua Angkatan' : isKosmaA ? 'Kosma A' : 'Kosma B';
-        const { error: insertErr } = await admin.from('ticket_updates').insert({
-          ticket_key: ticketKey,
-          stage_title: stageTitle,
-          notes,
-          author_role: authorRole
-        });
+        const currentStep = Number(existing.current_step || 1);
 
-        if (insertErr) {
-          feedbackErr = insertErr.message;
+        // Validasi urutan bertahap: tidak bisa lompat langsung ke Clear (Tahap 4)
+        if (targetStep !== currentStep + 1) {
+          if (currentStep >= 4) {
+            feedbackErr = `Tiket ${existing.unique_key} sudah berstatus CLEAR (Tahap 4 selesai).`;
+          } else {
+            feedbackErr = `Tidak bisa melompati tahapan! Tiket ${existing.unique_key} saat ini berada di Tahap ${currentStep}. Kamu wajib menyelesaikan Tahap ${currentStep + 1} (${STAGES[currentStep + 1].label}) terlebih dahulu sebelum menuju tahap berikutnya.`;
+          }
         } else {
-          await admin.from('tickets').update({ status: 'Ditindaklanjuti' }).eq('unique_key', ticketKey);
-          feedbackMsg = `Tahapan progres untuk ${ticketKey} berhasil dipublikasikan ke halaman Progress.`;
+          const authorRole = isKetua ? 'Ketua Angkatan' : isKosmaA ? 'Kosma A' : 'Kosma B';
+          const { error: insertErr } = await db.from('ticket_updates').insert({
+            ticket_key: existing.unique_key,
+            step_number: targetStep,
+            stage_title: `${STAGES[targetStep].label} — ${stageTitle}`,
+            notes,
+            author_role: authorRole
+          });
+
+          if (insertErr) {
+            feedbackErr = 'Gagal menyimpan timeline: ' + insertErr.message;
+          } else {
+            await db
+              .from('tickets')
+              .update({
+                current_step: targetStep,
+                status: STAGES[targetStep].badge
+              })
+              .eq('unique_key', existing.unique_key);
+
+            feedbackMsg = `Berhasil! ${existing.unique_key} naik ke ${STAGES[targetStep].label} dan langsung tampil di halaman Progress.`;
+          }
         }
       }
     }
   }
 }
 
-const { data: inboxTickets } = await admin
-  .from('tickets')
-  .select('*')
-  .order('created_at', { ascending: false })
-  .limit(20);
+const [{ data: inboxTickets }, { data: allUpdates }] = await Promise.all([
+  db.from('tickets').select('*').order('created_at', { ascending: false }).limit(30),
+  db.from('ticket_updates').select('*').order('step_number', { ascending: true })
+]);
 
 const roleLabel = isKetua
   ? 'ROLE: KETUA ANGKATAN'
@@ -83,41 +118,39 @@ const roleLabel = isKetua
   : 'ROLE: HUMAS (MONITORING ONLY)';
 ---
 
-<BaseLayout title="Panel Kerja, Aspirasi RUAS & Tindak Lanjut" activeNav="layanan" theme="grid">
-  <section style="max-width:74rem;margin:0 auto;padding:2rem 1.25rem 5rem;">
-    <!-- Top Sub-Nav Pill -->
+<BaseLayout title="Panel Kerja — Aspirasi RUAS & Tindak Lanjut" activeNav="workspace" theme="grid">
+  <section style="max-width:74rem;margin:0 auto;">
     <div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:1.5rem;">
-      <a href="/dashboard" class="btn-outline">← Kembali ke Beranda</a>
+      <a href="/admin" class="btn-outline">← Kembali ke Workspace</a>
       <span class="btn-mint" style="cursor:default;">Panel Kosma & Handling</span>
       <a href="/progress" class="btn-outline">Lihat Halaman Publik Progress ↗</a>
     </div>
 
-    <!-- Header Banner Card -->
-    <div class="grid-card">
+    <div class="mint-layer-card">
       <span class="pill-badge-lime">{roleLabel}</span>
       <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.65rem;margin:0.75rem 0 0.4rem;">
-        Panel Kerja Kosma, Aspirasi RUAS & Tindak Lanjut Progress
+        Panel Kerja Handling — Alur Timeline Bertahap
       </h1>
       <p style="font-size:13.5px;color:#475569;margin:0;line-height:1.55;">
-        Pantau seluruh aspirasi & laporan anonim yang masuk dari halaman RUAS/Sharing, lalu tambahkan catatan tindak lanjut yang langsung tampil di halaman publik Progress.
+        Setiap tiket wajib melalui <strong>4 tahap berurutan</strong> sebelum dapat dinyatakan <strong>CLEAR</strong>:
+        (1) Diterima → (2) Koordinasi Internal → (3) Eksekusi Lapangan → (4) Clear / Selesai.
       </p>
     </div>
 
     {feedbackMsg && (
-      <div class="grid-card" style="margin-top:1.25rem;background:#DCFCE7;">
+      <div class="grid-card" style="margin-top:1.25rem;background:#DCFCE7 !important;">
         <p style="margin:0;font-weight:800;font-size:13.5px;color:#14532D;">✔ {feedbackMsg}</p>
       </div>
     )}
 
     {feedbackErr && (
-      <div class="grid-card" style="margin-top:1.25rem;background:#FEE2E2;">
+      <div class="grid-card" style="margin-top:1.25rem;background:#FEE2E2 !important;">
         <p style="margin:0;font-weight:800;font-size:13.5px;color:#991B1B;">⚠ {feedbackErr}</p>
       </div>
     )}
 
-    <!-- 2-Column Workspace -->
     <div style="margin-top:1.5rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1.5rem;align-items:start;">
-      <!-- Left: Kotak Masuk (Kosma A, Kosma B, Humas, Ketua Angkatan) -->
+      <!-- Kolom Kiri: Kotak Masuk & Posisi Tahapan Tiap Tiket -->
       <div class="grid-card">
         <h2 style="font-size:1.15rem;font-weight:800;margin:0 0 0.85rem;">
           Kotak Masuk Aspirasi RUAS & Sharing
@@ -125,79 +158,103 @@ const roleLabel = isKetua
 
         {!inboxTickets || inboxTickets.length === 0 ? (
           <p style="font-size:13px;color:#475569;line-height:1.6;">
-            Belum ada kiriman baru. Contoh tiket aktif: <strong>BIO-RUAS-8821</strong> & <strong>BIO-SHR-4419</strong>.
+            Belum ada tiket yang masuk dari halaman RUAS atau Sharing.
           </p>
         ) : (
-          <div style="display:flex;flex-direction:column;gap:0.85rem;">
-            {inboxTickets.map((t: any) => (
-              <div style="padding:1rem;border-radius:1rem;border:1.5px solid #0B1220;background:#F8FAFC;">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
-                  <span class="pill-badge-lime">{t.unique_key}</span>
-                  <span style="font-size:11px;font-weight:800;color:#0044CC;">{t.status}</span>
+          <div style="display:flex;flex-direction:column;gap:0.95rem;">
+            {inboxTickets.map((t: any) => {
+              const step = Number(t.current_step || 1);
+              const tUpdates = (allUpdates || []).filter((u: any) => String(u.ticket_key).toUpperCase() === String(t.unique_key).toUpperCase());
+              return (
+                <div style="padding:1rem;border-radius:1rem;border:1.5px solid #0B1220;background:#F8FAFC;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                    <span class="pill-badge-lime">{t.unique_key}</span>
+                    <span class="pill-badge-yellow">Tahap {step}/4 • {t.status}</span>
+                  </div>
+                  <p style="font-size:13px;color:#1E293B;margin:0.65rem 0 0;line-height:1.5;">
+                    {t.summary}
+                  </p>
+                  {tUpdates.length > 0 && (
+                    <div style="margin-top:0.65rem;padding-top:0.55rem;border-top:1px dashed #CBD5E1;font-size:11.5px;color:#475569;">
+                      <strong>Riwayat:</strong> {tUpdates.map((u: any) => `T${u.step_number}`).join(' → ')}
+                    </div>
+                  )}
                 </div>
-                <p style="font-size:13px;color:#1E293B;margin:0.65rem 0 0;line-height:1.5;">
-                  {t.summary}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
 
-      <!-- Right: Form Update Progress (Hanya Kosma A, Kosma B, dan Ketua Angkatan) -->
+      <!-- Kolom Kanan: Form Input Progres Bertahap -->
       <div class="grid-card">
         <h2 style="font-size:1.15rem;font-weight:800;margin:0 0 1rem;">
-          Update Progress Tindak Lanjut
+          Tambah Tahapan Timeline
         </h2>
 
         {canWriteProgress ? (
           <form method="POST" style="display:flex;flex-direction:column;gap:1rem;">
             <div>
-              <label style="display:block;font-weight:800;font-size:12.5px;margin-bottom:0.35rem;">
-                Unique Key Tiket
-              </label>
+              <label for="ticket_key">Pilih / Masukkan Unique Key Tiket</label>
               <input
+                id="ticket_key"
                 type="text"
                 name="ticket_key"
-                placeholder="Contoh: BIO-RUAS-8821"
+                list="active-ticket-keys"
+                placeholder="Contoh: BIO-SHR-8521"
                 class="neo-input"
+                style="text-transform:uppercase;font-weight:700;"
                 required
               />
+              <datalist id="active-ticket-keys">
+                {(inboxTickets || []).filter((t: any) => Number(t.current_step || 1) < 4).map((t: any) => (
+                  <option value={t.unique_key}>
+                    {t.unique_key} (Saat ini Tahap {t.current_step || 1} → Lanjut Tahap {Number(t.current_step || 1) + 1})
+                  </option>
+                ))}
+              </datalist>
             </div>
 
             <div>
-              <label style="display:block;font-weight:800;font-size:12.5px;margin-bottom:0.35rem;">
-                Judul Tahapan Tindak Lanjut
-              </label>
+              <label for="step_number">Tahapan yang Dikerjakan (Wajib Berurutan)</label>
+              <select id="step_number" name="step_number" class="neo-input" required>
+                <option value="2">Tahap 2 — Pemetaan & Koordinasi Internal</option>
+                <option value="3">Tahap 3 — Eksekusi & Tindak Lanjut Lapangan</option>
+                <option value="4">Tahap 4 — Clear & Selesai (Hanya setelah Tahap 3)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="stage_title">Ringkasan Tindakan pada Tahap Ini</label>
               <input
+                id="stage_title"
                 type="text"
                 name="stage_title"
-                placeholder="Contoh: Koordinasi dengan Dosen Pengampu Selesai"
+                placeholder="Contoh: Diskusi dengan pihak terkait dijadwalkan"
                 class="neo-input"
                 required
               />
             </div>
 
             <div>
-              <label style="display:block;font-weight:800;font-size:12.5px;margin-bottom:0.35rem;">
-                Keterangan Hasil Tindak Lanjut
-              </label>
+              <label for="notes">Keterangan Detail Timeline</label>
               <textarea
+                id="notes"
                 name="notes"
                 rows="4"
-                placeholder="Jelaskan hasil diskusi atau solusi yang sudah disepakati..."
+                placeholder="Jelaskan progres konkret pada tahapan ini..."
                 class="neo-input"
                 required
               ></textarea>
             </div>
 
             <button type="submit" class="btn-mint" style="width:100%;">
-              Publikasikan ke Halaman Progress
+              Publikasikan Tahapan ke Timeline Progress
             </button>
           </form>
         ) : (
           <div style="padding:1.1rem;border-radius:1rem;background:#FEF9C3;border:1.5px solid #0B1220;font-size:13px;line-height:1.55;">
-            <strong>Mode Pantau (Humas):</strong> Akun Humas dapat memantau seluruh kotak masuk aspirasi secara penuh. Pengisian progres tindak lanjut dikhususkan bagi <strong>Kosma A</strong>, <strong>Kosma B</strong>, dan <strong>Ketua Angkatan</strong>.
+            <strong>Mode Pantau (Humas):</strong> Akun Humas dapat memantau kotak masuk aspirasi. Pengisian tahapan tindak lanjut dikhususkan bagi <strong>Kosma A</strong>, <strong>Kosma B</strong>, dan <strong>Ketua Angkatan</strong>.
           </div>
         )}
       </div>
