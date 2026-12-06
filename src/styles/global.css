@@ -73,6 +73,8 @@ body.theme-cobalt header a.group > span:last-child {
 }
 
 .nav-pill-group {
+  flex-wrap: nowrap !important;
+  gap: 0.15rem;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -89,9 +91,10 @@ body.page-grid .nav-pill-group {
 }
 
 .nav-pill-item {
-  padding: 0.42rem 1rem;
+  padding: 0.36rem 0.72rem;
   border-radius: 9999px;
-  font-size: 13px;
+  font-size: 12.5px;
+  white-space: nowrap;
   font-weight: 700;
   color: #FFFFFF;
   transition: all 0.15s ease;
