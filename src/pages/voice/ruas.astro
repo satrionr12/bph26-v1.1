@@ -9,7 +9,7 @@ let errMsg = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const message = String(form.get('message') || '').trim();
-  const target = String(form.get('target') || 'Umum Angkatan').trim();
+  
 
   if (!message) {
     errMsg = 'Tuliskan aspirasi, gagasan, atau kritikmu terlebih dahulu.';
@@ -20,7 +20,7 @@ if (Astro.request.method === 'POST') {
     const { error } = await admin.from('tickets').insert({
       unique_key: uniqueKey,
       source_type: 'RUAS',
-      category_badge: `RUAS (${target})`,
+      category_badge: 'RUAS (Aspirasi)',
       summary: message,
       status: 'Diterima'
     });
@@ -114,15 +114,6 @@ const letterBlocks = [
       )}
 
       <form method="POST" style="display:flex;flex-direction:column;gap:0.95rem;">
-        <div>
-          <label for="target">Ditujukan Kepada</label>
-          <select id="target" name="target" class="neo-input">
-            <option value="Umum Angkatan">Seluruh Pengurus / Umum Angkatan</option>
-            <option value="Kelas A">Kosma & Pengurus Kelas A</option>
-            <option value="Kelas B">Kosma & Pengurus Kelas B</option>
-            <option value="Akademik & Praktikum">Bidang Akademik & Praktikum</option>
-          </select>
-        </div>
 
         <div>
           <label for="message">Isi Aspirasi / Gagasan / Kritik</label>
