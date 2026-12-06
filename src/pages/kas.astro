@@ -17,14 +17,14 @@ const _hasKosmaKas = normRoles.some((r) => r.includes("kosma"));
 const isKosmaA = normRoles.some((r) => r.includes("kosma") && (r.includes("kelas a") || r.endsWith(" a") || r.endsWith("_a"))) || (_hasKosmaKas && (_clsKas === "kelas a" || _clsKas === "a"));
 const isKosmaB = normRoles.some((r) => r.includes("kosma") && (r.includes("kelas b") || r.endsWith(" b") || r.endsWith("_b"))) || (_hasKosmaKas && (_clsKas === "kelas b" || _clsKas === "b"));
 const isBendaharaA = normRoles.some((r) => r.includes("bendahara") && (r.includes("kelas a") || r.endsWith(" a") || r.endsWith("_a")));
-const canManageKas = isKetua || isBendaharaA || isBendaharaB || normRoles.some((r) => r.includes("bendahara")) || canManageKas;
+const canManageKas = isKetua || isBendaharaA || isBendaharaB || normRoles.some((r) => r.includes("bendahara")) || perms.canManageKas;
 
 const reqClass = (Astro.url.searchParams.get("kelas") || "").toUpperCase();
 const activeClassScope = isKetua
   ? (reqClass === "A" || reqClass === "B" ? reqClass : "ALL")
-  : isBendaharaA
+  : (isBendaharaA || isKosmaA)
   ? "A"
-  : isBendaharaB
+  : (isBendaharaB || isKosmaB)
   ? "B"
   : "ALL";
 const supabase = createSupabaseServerClient(
