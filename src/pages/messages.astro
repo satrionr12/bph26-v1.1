@@ -3,185 +3,208 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE } from '@lib/auth';
 import { createSupabaseServerClient, createSupabaseAdminClient } from '@lib/supabase';
 
-const { profile } = await getAuthenticatedSession(Astro.cookies);
-if (!profile) return Astro.redirect('/login');
+let runtimeError = '';
+let profile: any = null;
+let classmates: any[] = [];
+let myRooms: any[] = [];
+let activeRoom: any = null;
+let messages: any[] = [];
 
-const supabase = createSupabaseServerClient(
-  Astro.cookies.get(ACCESS_COOKIE)?.value,
-  Astro.cookies.get(REFRESH_COOKIE)?.value
-);
-const admin = createSupabaseAdminClient();
+try {
+  const session = await getAuthenticatedSession(Astro.cookies);
+  profile = session?.profile ?? null;
+  if (!profile) return Astro.redirect('/login');
 
-// 1. Mulai / buka Direct Chat via ?to=<userId>
-const toUserId = Astro.url.searchParams.get('to');
-if (toUserId && toUserId !== profile.id) {
-  const { data: targetUser } = await admin.from('profiles').select('id, full_name').eq('id', toUserId).maybeSingle();
-  if (targetUser) {
-    const roomKey = [profile.id, targetUser.id].sort().join(':');
-    let { data: room } = await admin.from('chat_rooms').select('id').eq('description', roomKey).maybeSingle();
-    if (!room) {
-      const { data: created } = await admin
-        .from('chat_rooms')
-        .insert({
-          room_type: 'direct',
-          name: `${profile.full_name} ↔ ${targetUser.full_name}`,
-          description: roomKey,
-          created_by: profile.id
-        })
-        .select('id')
-        .single();
-      room = created;
-      if (room) {
-        await admin.from('chat_room_members').upsert([
-          { room_id: room.id, user_id: profile.id },
-          { room_id: room.id, user_id: targetUser.id }
-        ]);
+  const supabase = createSupabaseServerClient(
+    Astro.cookies.get(ACCESS_COOKIE)?.value,
+    Astro.cookies.get(REFRESH_COOKIE)?.value
+  );
+  const admin = createSupabaseAdminClient();
+
+  const toUserId = Astro.url.searchParams.get('to');
+  if (toUserId && toUserId !== profile.id) {
+    const { data: targetUser } = await admin.from('profiles').select('id, full_name').eq('id', toUserId).maybeSingle();
+    if (targetUser) {
+      const roomKey = [profile.id, targetUser.id].sort().join(':');
+      let { data: room } = await admin.from('chat_rooms').select('id').eq('description', roomKey).maybeSingle();
+      if (!room) {
+        const { data: created } = await admin
+          .from('chat_rooms')
+          .insert({
+            room_type: 'direct',
+            name: `${profile.full_name} - ${targetUser.full_name}`,
+            description: roomKey,
+            created_by: profile.id
+          })
+          .select('id')
+          .single();
+        room = created;
+        if (room) {
+          await admin.from('chat_room_members').upsert([
+            { room_id: room.id, user_id: profile.id },
+            { room_id: room.id, user_id: targetUser.id }
+          ]);
+        }
+      }
+      if (room) return Astro.redirect(`/messages?room=${room.id}`);
+    }
+  }
+
+  if (Astro.request.method === 'POST') {
+    const form = await Astro.request.formData();
+    const action = String(form.get('action') ?? 'send');
+
+    if (action === 'create_room') {
+      const roomName = String(form.get('room_name') ?? '').trim();
+      if (roomName) {
+        const { data: newRoom } = await admin
+          .from('chat_rooms')
+          .insert({
+            room_type: 'group',
+            name: roomName,
+            description: 'Grup Diskusi Angkatan',
+            created_by: profile.id
+          })
+          .select('id')
+          .single();
+        if (newRoom) return Astro.redirect(`/messages?room=${newRoom.id}`);
+      }
+    } else if (action === 'send') {
+      const roomId = String(form.get('room_id') ?? '');
+      const body = String(form.get('body') ?? '').trim();
+      if (roomId && body) {
+        const { error: sendErr } = await supabase.from('chat_messages').insert({
+          room_id: roomId,
+          sender_id: profile.id,
+          body
+        });
+        if (sendErr) {
+          await admin.from('chat_messages').insert({
+            room_id: roomId,
+            sender_id: profile.id,
+            body
+          });
+        }
+        return Astro.redirect(`/messages?room=${roomId}`);
       }
     }
-    if (room) return Astro.redirect(`/messages?room=${room.id}`);
   }
-}
 
-// 2. Handle POST: Buat Grup Baru atau Kirim Pesan
-if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
-  const action = String(form.get('action') ?? 'send');
+  const [roomsRes, classmatesRes, recentRes] = await Promise.all([
+    admin.from('chat_rooms').select('*').order('created_at', { ascending: false }),
+    admin.from('profiles').select('*').neq('id', profile.id).order('row_no', { ascending: true }),
+    admin.from('chat_messages').select('id, room_id, body, created_at, sender_id').order('created_at', { ascending: false }).limit(200)
+  ]);
 
-  if (action === 'create_room') {
-    const roomName = String(form.get('room_name') ?? '').trim();
-    if (roomName) {
-      const { data: newRoom } = await admin
-        .from('chat_rooms')
-        .insert({
-          room_type: 'group',
-          name: roomName,
-          description: 'Grup Diskusi Angkatan',
-          created_by: profile.id
-        })
-        .select('id')
-        .single();
-      if (newRoom) return Astro.redirect(`/messages?room=${newRoom.id}`);
+  const rooms = roomsRes.data ?? [];
+  classmates = classmatesRes.data ?? [];
+  const recentMsgs = recentRes.data ?? [];
+
+  const profileMap = new Map<string, any>();
+  classmates.forEach((c: any) => profileMap.set(c.id, c));
+
+  const lastMsgByRoom = new Map<string, any>();
+  recentMsgs.forEach((m: any) => {
+    if (!lastMsgByRoom.has(m.room_id)) {
+      lastMsgByRoom.set(m.room_id, m);
     }
-  } else if (action === 'send') {
-    const roomId = String(form.get('room_id') ?? '');
-    const body = String(form.get('body') ?? '').trim();
-    if (roomId && body) {
-      await supabase.from('chat_messages').insert({
-        room_id: roomId,
-        sender_id: profile.id,
-        body
-      });
-      return Astro.redirect(`/messages?room=${roomId}`);
-    }
-  }
-}
+  });
 
-// 3. Ambil Rooms, Daftar Teman Seangkatan, dan Pesan Terakhir Tiap Room
-const [{ data: rooms }, { data: classmates }, { data: recentMsgs }] = await Promise.all([
-  admin.from('chat_rooms').select('*').order('created_at', { ascending: false }),
-  admin.from('profiles').select('*').neq('id', profile.id).order('row_no', { ascending: true }),
-  admin.from('chat_messages').select('id, room_id, body, created_at, sender_id').order('created_at', { ascending: false }).limit(250)
-]);
+  myRooms = rooms
+    .filter((r: any) => r.room_type === 'group' || String(r.description ?? '').includes(profile.id))
+    .map((r: any) => {
+      let displayName = String(r.name || 'Ruang Diskusi');
+      let subtitle = 'Grup Diskusi';
+      let badge = 'GRUP';
+      let avatarText = displayName.slice(0, 2).toUpperCase();
 
-const profileMap = new Map<string, any>();
-(classmates ?? []).forEach((c: any) => profileMap.set(c.id, c));
-
-// Ambil pesan terbaru per room untuk preview histori
-const lastMsgByRoom = new Map<string, any>();
-(recentMsgs ?? []).forEach((m: any) => {
-  if (!lastMsgByRoom.has(m.room_id)) {
-    lastMsgByRoom.set(m.room_id, m);
-  }
-});
-
-// Susun daftar chat milik user (direct + group) lengkap dengan nama lawan bicara & pesan terakhir
-const myRooms = (rooms ?? [])
-  .filter((r: any) => r.room_type === 'group' || String(r.description ?? '').includes(profile.id))
-  .map((r: any) => {
-    let displayName = r.name;
-    let subtitle = 'Grup Diskusi';
-    let badge = 'GRUP';
-    let avatarText = r.name.slice(0, 2).toUpperCase();
-
-    if (r.room_type === 'direct') {
-      const ids = String(r.description ?? '').split(':');
-      const partnerId = ids.find((id: string) => id !== profile.id) || '';
-      const partner = profileMap.get(partnerId);
-      if (partner) {
-        displayName = partner.full_name;
-        const shortNim = partner.nim ? String(partner.nim).slice(-2) : partner.username;
-        subtitle = `NIM ••${shortNim}${partner.class_name ? ` • Kelas ${partner.class_name}` : ''}`;
-        badge = `#${shortNim}`;
-        avatarText = partner.full_name
-          .split(' ')
-          .slice(0, 2)
-          .map((w: string) => w[0])
-          .join('')
-          .toUpperCase();
-      } else {
-        displayName = r.name.replace(profile.full_name, '').replace('↔', '').trim() || 'Direct Chat';
-        subtitle = 'Pesan Pribadi';
-        badge = 'DM';
+      if (r.room_type === 'direct') {
+        const ids = String(r.description ?? '').split(':');
+        const partnerId = ids.find((id: string) => id !== profile.id) || '';
+        const partner = profileMap.get(partnerId);
+        if (partner) {
+          displayName = String(partner.full_name || 'Mahasiswa');
+          const shortNim = partner.nim ? String(partner.nim).slice(-2) : String(partner.username || '').padStart(2, '0');
+          subtitle = `NIM ${shortNim}${partner.class_name ? ` - Kelas ${partner.class_name}` : ''}`;
+          badge = `#${shortNim}`;
+          avatarText = displayName.split(' ').slice(0, 2).map((w: string) => w[0] || '').join('').toUpperCase() || 'DM';
+        } else {
+          displayName = displayName.replace(String(profile.full_name || ''), '').replace('-', '').replace('↔', '').trim() || 'Direct Chat';
+          subtitle = 'Pesan Pribadi';
+          badge = 'DM';
+        }
       }
-    }
 
-    const lastMsg = lastMsgByRoom.get(r.id) ?? null;
-    const sortTime = lastMsg ? new Date(lastMsg.created_at).getTime() : new Date(r.created_at).getTime();
+      const lastMsg = lastMsgByRoom.get(r.id) ?? null;
+      const sortTime = lastMsg?.created_at ? new Date(lastMsg.created_at).getTime() : new Date(r.created_at || Date.now()).getTime();
 
-    return {
-      ...r,
-      displayName,
-      subtitle,
-      badge,
-      avatarText,
-      lastMsg,
-      sortTime
-    };
-  })
-  .sort((a: any, b: any) => b.sortTime - a.sortTime);
+      return {
+        ...r,
+        displayName,
+        subtitle,
+        badge,
+        avatarText,
+        lastMsg,
+        sortTime
+      };
+    })
+    .sort((a: any, b: any) => b.sortTime - a.sortTime);
 
-// Cek apakah layar sedang membuka room spesifik (?room=<id>)
-const activeRoomId = Astro.url.searchParams.get('room') || '';
-const activeRoom = activeRoomId ? myRooms.find((r: any) => r.id === activeRoomId) ?? null : null;
+  const activeRoomId = Astro.url.searchParams.get('room') || '';
+  activeRoom = activeRoomId ? myRooms.find((r: any) => r.id === activeRoomId) ?? null : null;
 
-let _d="";const { data: rawMsgs } = activeRoom
-  ? await admin
+  if (activeRoom) {
+    const { data: rawMsgs } = await admin
       .from('chat_messages')
       .select('id, body, created_at, sender_id')
       .eq('room_id', activeRoom.id)
       .order('created_at', { ascending: true })
-      .limit(200)
-  : { data: [] };
-const messages=(rawMsgs??[]).map((m)=>{const dl=new Date(m.created_at).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Jakarta"});const sp=dl!==_d;_d=dl;return{...m,isMe:m.sender_id===profile.id,dl,sp,tl:new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"})};});
+      .limit(200);
 
-
-
-let prevDateLabel = '';
-const enrichedMessages = (messages ?? []).map((msg: any) => {
-  const dateLabel = formatDateLabel(msg.created_at);
-  const showDatePill = dateLabel !== prevDateLabel;
-  prevDateLabel = dateLabel;
-  return {
-    ...msg,
-    isMe: msg.sender_id === profile.id,
-    timeLabel: formatTime(msg.created_at),
-    dateLabel,
-    showDatePill
-  };
-});
-
-
+    let prevDate = '';
+    messages = (rawMsgs ?? []).map((m: any) => {
+      let dateLabel = '';
+      let timeLabel = '';
+      try {
+        const d = new Date(m.created_at);
+        dateLabel = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
+        timeLabel = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
+      } catch {}
+      const showDatePill = Boolean(dateLabel && dateLabel !== prevDate);
+      if (dateLabel) prevDate = dateLabel;
+      const senderProfile = profileMap.get(m.sender_id);
+      return {
+        ...m,
+        isMe: m.sender_id === profile.id,
+        senderName: senderProfile?.full_name || 'Mahasiswa',
+        dateLabel,
+        timeLabel,
+        showDatePill
+      };
+    });
+  }
+} catch (err: any) {
+  if (err && typeof err === 'object' && 'status' in err && err.status === 302) {
+    throw err;
+  }
+  runtimeError = err?.message || String(err);
+}
 ---
 
-<BaseLayout title={activeRoom ? `${activeRoom.displayName} — Pesan` : 'Pesan — Biophoriast'} activeNav="messages" theme="grid">
+<BaseLayout title={activeRoom ? `${activeRoom.displayName} - Pesan` : 'Pesan - Biophoriast'} activeNav="messages" theme="grid">
   <section class="wa-shell">
+    {runtimeError && (
+      <div style="margin-bottom:1rem;padding:1rem;border:2px solid #991B1B;border-radius:14px;background:#FEE2E2;color:#7F1D1D;font-size:13px;">
+        <strong>Terjadi kendala saat memuat pesan:</strong> {runtimeError}
+      </div>
+    )}
+
     {!activeRoom ? (
-      
       <div class="wa-inbox-card">
         <div class="wa-inbox-header">
           <div>
             <span class="pill-badge-mint" style="font-size:10.5px;">BIOPHORIAST DIRECT</span>
-            <h1 class="wa-title">Pesan & Diskusi</h1>
+            <h1 class="wa-title">Pesan &amp; Diskusi</h1>
           </div>
           <div style="display:flex;gap:0.5rem;align-items:center;">
             <button type="button" id="open-group-modal" class="btn-outline" style="padding:0.48rem 0.85rem;font-size:12.5px;">
@@ -193,7 +216,6 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
           </div>
         </div>
 
-        
         <div class="wa-search-wrap">
           <input
             type="search"
@@ -204,7 +226,6 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
           />
         </div>
 
-        
         <div class="wa-chat-list" id="inbox-chat-list">
           {myRooms.length === 0 ? (
             <div class="wa-empty-state">
@@ -212,15 +233,24 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
               <p style="font-size:13px;color:#64748B;margin:0 0 1rem;">
                 Mulai obrolan pribadi dengan teman seangkatan menggunakan nama atau 2 digit NIM terakhir.
               </p>
-              <button type="button" id="empty-new-chat-btn" class="btn-mint">Mulai Chat Baru →</button>
+              <button type="button" id="empty-new-chat-btn" class="btn-mint">Mulai Chat Baru</button>
             </div>
           ) : (
             myRooms.map((room: any) => {
-              const isMineLast = room.lastMsg?.sender_id === profile.id;
+              const isMineLast = room.lastMsg?.sender_id === profile?.id;
               const previewText = room.lastMsg
-                ? `${isMineLast ? 'Anda: ' : room.room_type === 'group' && room.profileMap.get(lastMsg.sender_id)?.full_name ? `${room.lastMsg.profiles.full_name.split(' ')[0]}: ` : ''}${room.lastMsg.body}`
-                : 'Belum ada pesan — ketuk untuk mulai menyapa';
-              const timeText = room.lastMsg ? formatTime(room.lastMsg.created_at) : '';
+                ? `${isMineLast ? 'Anda: ' : ''}${room.lastMsg.body}`
+                : 'Belum ada pesan - ketuk untuk mulai menyapa';
+              let timeText = '';
+              if (room.lastMsg?.created_at) {
+                try {
+                  timeText = new Date(room.lastMsg.created_at).toLocaleTimeString('id-ID', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    timeZone: 'Asia/Jakarta'
+                  });
+                } catch {}
+              }
 
               return (
                 <a
@@ -247,7 +277,6 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
           )}
         </div>
 
-        
         <button type="button" id="fab-new-chat" class="wa-fab" title="Buat Chat Baru">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
@@ -257,9 +286,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
         </button>
       </div>
     ) : (
-      
       <div class="wa-room-card">
-        
         <header class="wa-room-header">
           <a href="/messages" class="wa-back-btn" aria-label="Kembali ke daftar pesan" title="Kembali">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
@@ -276,15 +303,14 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
           </div>
         </header>
 
-        
         <div class="wa-messages-area" id="wa-messages-scroll">
-          {enrichedMessages.length === 0 ? (
+          {messages.length === 0 ? (
             <div class="wa-room-empty">
               <span>Mulai percakapan dengan <strong>{activeRoom.displayName}</strong>. Pesan tersimpan aman di ruang obrolan ini.</span>
             </div>
           ) : (
-            enrichedMessages.map((msg: any) => (
-              <>
+            messages.map((msg: any) => (
+              <div>
                 {msg.showDatePill && (
                   <div class="wa-date-divider">
                     <span>{msg.dateLabel}</span>
@@ -293,9 +319,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
                 <div class={`wa-bubble-row ${msg.isMe ? 'is-me' : 'is-them'}`}>
                   <div class={`wa-bubble ${msg.isMe ? 'is-me' : 'is-them'}`}>
                     {!msg.isMe && activeRoom.room_type === 'group' && (
-                      <div class="wa-sender-name">
-                        {profileMap.get(msg.sender_id)?.full_name || 'Mahasiswa'}
-                      </div>
+                      <div class="wa-sender-name">{msg.senderName}</div>
                     )}
                     <div class="wa-bubble-text">{msg.body}</div>
                     <div class="wa-bubble-time">
@@ -304,12 +328,11 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
                     </div>
                   </div>
                 </div>
-              </>
+              </div>
             ))
           )}
         </div>
 
-        
         <form method="POST" class="wa-composer" id="wa-composer-form">
           <input type="hidden" name="action" value="send" />
           <input type="hidden" name="room_id" value={activeRoom.id} />
@@ -332,7 +355,6 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
     )}
   </section>
 
-  
   <div id="new-chat-modal" class="wa-modal-backdrop" hidden>
     <div class="wa-modal-box">
       <div class="wa-modal-header">
@@ -354,14 +376,14 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
       </div>
 
       <div class="wa-account-list" id="account-list">
-        {(classmates ?? []).map((student: any) => {
+        {classmates.map((student: any) => {
           const shortNim = student.nim ? String(student.nim).slice(-2) : String(student.username || '').padStart(2, '0');
           const initials = String(student.full_name || 'M')
             .split(' ')
             .slice(0, 2)
-            .map((w: string) => w[0])
+            .map((w: string) => w[0] || '')
             .join('')
-            .toUpperCase();
+            .toUpperCase() || 'M';
 
           return (
             <a
@@ -377,7 +399,7 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
                   {student.full_name}
                 </div>
                 <div style="font-size:11.5px;color:#64748B;">
-                  NIM ••{shortNim} {student.class_name ? `• Kelas ${student.class_name}` : ''}
+                  NIM {shortNim} {student.class_name ? `- Kelas ${student.class_name}` : ''}
                 </div>
               </div>
               <span class="wa-nim-pill">#{shortNim}</span>
@@ -391,7 +413,6 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
     </div>
   </div>
 
-  
   <div id="group-modal" class="wa-modal-backdrop" hidden>
     <div class="wa-modal-box" style="max-width:26rem;">
       <div class="wa-modal-header">
@@ -410,460 +431,116 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
             class="wa-search-input"
           />
         </div>
-        <button type="submit" class="btn-mint" style="width:100%;justify-content:center;">Buat Grup →</button>
+        <button type="submit" class="btn-mint" style="width:100%;justify-content:center;">Buat Grup</button>
       </form>
     </div>
   </div>
 </BaseLayout>
 
 <style>
-  .wa-shell {
-    max-width: 54rem;
-    margin: 0 auto;
-  }
-
-  /* === INBOX / HISTORI CHAT === */
+  .wa-shell { max-width: 54rem; margin: 0 auto; }
   .wa-inbox-card {
-    position: relative;
-    background: #FFFFFF;
-    border: 2.5px solid #0B1220;
-    border-radius: 22px;
-    box-shadow: 6px 6px 0 #0B1220;
-    overflow: hidden;
-    min-height: 72vh;
-    display: flex;
-    flex-direction: column;
+    position: relative; background: #FFFFFF; border: 2.5px solid #0B1220;
+    border-radius: 22px; box-shadow: 6px 6px 0 #0B1220; overflow: hidden;
+    min-height: 72vh; display: flex; flex-direction: column;
   }
   .wa-inbox-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 1.1rem 1.25rem 0.9rem;
-    border-bottom: 2px solid #0B1220;
-    background: #F8FAFC;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 0.75rem; padding: 1.1rem 1.25rem 0.9rem;
+    border-bottom: 2px solid #0B1220; background: #F8FAFC;
   }
-  .wa-title {
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 1.4rem;
-    font-weight: 800;
-    margin: 0.25rem 0 0;
-    color: #0B1220;
-  }
-  .wa-search-wrap {
-    padding: 0.75rem 1.15rem;
-    background: #FFFFFF;
-    border-bottom: 1.5px solid #E2E8F0;
-  }
+  .wa-title { font-family: 'Space Grotesk', sans-serif; font-size: 1.4rem; font-weight: 800; margin: 0.25rem 0 0; color: #0B1220; }
+  .wa-search-wrap { padding: 0.75rem 1.15rem; background: #FFFFFF; border-bottom: 1.5px solid #E2E8F0; }
   .wa-search-input {
-    width: 100%;
-    padding: 0.62rem 0.9rem;
-    border: 2px solid #0B1220;
-    border-radius: 999px;
-    font-size: 13.5px;
-    background: #F8FAFC;
-    color: #0B1220;
-    outline: none;
+    width: 100%; padding: 0.62rem 0.9rem; border: 2px solid #0B1220;
+    border-radius: 999px; font-size: 13.5px; background: #F8FAFC; color: #0B1220; outline: none;
   }
-  .wa-search-input:focus {
-    background: #FFFFFF;
-    box-shadow: 3px 3px 0 #4CE68A;
-  }
-  .wa-chat-list {
-    flex: 1;
-    overflow-y: auto;
-    divide-y: 1px solid #F1F5F9;
-  }
+  .wa-search-input:focus { background: #FFFFFF; box-shadow: 3px 3px 0 #4CE68A; }
+  .wa-chat-list { flex: 1; overflow-y: auto; }
   .wa-chat-row {
-    display: flex;
-    align-items: center;
-    gap: 0.85rem;
-    padding: 0.9rem 1.2rem;
-    text-decoration: none;
-    border-bottom: 1px solid #F1F5F9;
-    transition: background 0.14s ease;
+    display: flex; align-items: center; gap: 0.85rem; padding: 0.9rem 1.2rem;
+    text-decoration: none; border-bottom: 1px solid #F1F5F9; transition: background 0.14s ease;
   }
-  .wa-chat-row:hover {
-    background: #F0FDF4;
-  }
+  .wa-chat-row:hover { background: #F0FDF4; }
   .wa-avatar {
-    width: 46px;
-    height: 46px;
-    border-radius: 50%;
-    border: 2px solid #0B1220;
-    background: #D9F99D;
-    color: #0B1220;
-    font-weight: 800;
-    font-size: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+    width: 46px; height: 46px; border-radius: 50%; border: 2px solid #0B1220;
+    background: #D9F99D; color: #0B1220; font-weight: 800; font-size: 14px;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
-  .wa-avatar.is-group {
-    background: #BAE6FD;
-  }
-  .wa-avatar.sm {
-    width: 38px;
-    height: 38px;
-    font-size: 12.5px;
-  }
-  .wa-chat-meta {
-    flex: 1;
-    min-width: 0;
-  }
-  .wa-chat-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0.5rem;
-    margin-bottom: 0.22rem;
-  }
-  .wa-chat-name {
-    font-weight: 800;
-    font-size: 14.5px;
-    color: #0B1220;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .wa-chat-time {
-    font-size: 11px;
-    font-weight: 700;
-    color: #64748B;
-    flex-shrink: 0;
-  }
-  .wa-chat-bottom {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .wa-chat-preview {
-    font-size: 12.8px;
-    color: #475569;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  .wa-avatar.is-group { background: #BAE6FD; }
+  .wa-avatar.sm { width: 38px; height: 38px; font-size: 12.5px; }
+  .wa-chat-meta { flex: 1; min-width: 0; }
+  .wa-chat-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.22rem; }
+  .wa-chat-name { font-weight: 800; font-size: 14.5px; color: #0B1220; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wa-chat-time { font-size: 11px; font-weight: 700; color: #64748B; flex-shrink: 0; }
+  .wa-chat-bottom { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+  .wa-chat-preview { font-size: 12.8px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wa-chat-tag {
-    font-size: 10.5px;
-    font-weight: 800;
-    padding: 0.12rem 0.5rem;
-    border-radius: 999px;
-    border: 1.5px solid #0B1220;
-    background: #F8FAFC;
-    color: #0B1220;
-    flex-shrink: 0;
+    font-size: 10.5px; font-weight: 800; padding: 0.12rem 0.5rem;
+    border-radius: 999px; border: 1.5px solid #0B1220; background: #F8FAFC; color: #0B1220; flex-shrink: 0;
   }
-  .wa-empty-state {
-    padding: 3.5rem 1.5rem;
-    text-align: center;
-  }
+  .wa-empty-state { padding: 3.5rem 1.5rem; text-align: center; }
   .wa-fab {
-    position: absolute;
-    right: 1.25rem;
-    bottom: 1.25rem;
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    border: 2.5px solid #0B1220;
-    background: #4CE68A;
-    color: #0B1220;
-    box-shadow: 4px 4px 0 #0B1220;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: transform 0.12s ease;
+    position: absolute; right: 1.25rem; bottom: 1.25rem; width: 52px; height: 52px;
+    border-radius: 50%; border: 2.5px solid #0B1220; background: #4CE68A; color: #0B1220;
+    box-shadow: 4px 4px 0 #0B1220; display: flex; align-items: center; justify-content: center; cursor: pointer;
   }
-  .wa-fab:hover {
-    transform: translate(-1px, -1px);
-  }
-
-  /* === ROOM CHAT VIEW === */
   .wa-room-card {
-    background: #EFEAE2;
-    background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
-    background-size: 18px 18px;
-    border: 2.5px solid #0B1220;
-    border-radius: 22px;
-    box-shadow: 6px 6px 0 #0B1220;
-    overflow: hidden;
-    height: calc(100vh - 135px);
-    min-height: 520px;
-    display: flex;
-    flex-direction: column;
+    background: #EFEAE2; background-image: radial-gradient(#CBD5E1 1px, transparent 1px); background-size: 18px 18px;
+    border: 2.5px solid #0B1220; border-radius: 22px; box-shadow: 6px 6px 0 #0B1220;
+    overflow: hidden; height: calc(100vh - 135px); min-height: 520px; display: flex; flex-direction: column;
   }
-  .wa-room-header {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.75rem 1rem;
-    background: #FFFFFF;
-    border-bottom: 2px solid #0B1220;
-    z-index: 2;
-  }
+  .wa-room-header { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; background: #FFFFFF; border-bottom: 2px solid #0B1220; }
   .wa-back-btn {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    border: 2px solid #0B1220;
-    background: #F8FAFC;
-    color: #0B1220;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-decoration: none;
-    flex-shrink: 0;
+    width: 36px; height: 36px; border-radius: 50%; border: 2px solid #0B1220; background: #F8FAFC;
+    color: #0B1220; display: flex; align-items: center; justify-content: center; text-decoration: none; flex-shrink: 0;
   }
-  .wa-back-btn:hover {
-    background: #D9F99D;
-  }
-  .wa-room-identity {
-    flex: 1;
-    min-width: 0;
-  }
-  .wa-room-name {
-    font-size: 15px;
-    font-weight: 800;
-    margin: 0;
-    color: #0B1220;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .wa-room-sub {
-    font-size: 11.5px;
-    color: #475569;
-    margin: 0.1rem 0 0;
-    font-weight: 600;
-  }
-  .wa-messages-area {
-    flex: 1;
-    overflow-y: auto;
-    padding: 1rem 1.15rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-  }
-  .wa-room-empty {
-    margin: auto;
-    max-width: 22rem;
-    text-align: center;
-    background: #FEF9C3;
-    border: 2px solid #0B1220;
-    border-radius: 14px;
-    padding: 0.85rem 1rem;
-    font-size: 12.5px;
-    color: #0B1220;
-  }
-  .wa-date-divider {
-    display: flex;
-    justify-content: center;
-    margin: 0.55rem 0;
-  }
-  .wa-date-divider span {
-    background: #FFFFFF;
-    border: 1.5px solid #0B1220;
-    border-radius: 999px;
-    padding: 0.18rem 0.75rem;
-    font-size: 11px;
-    font-weight: 800;
-    color: #334155;
-  }
-  .wa-bubble-row {
-    display: flex;
-    width: 100%;
-  }
-  .wa-bubble-row.is-me {
-    justify-content: flex-end;
-  }
-  .wa-bubble-row.is-them {
-    justify-content: flex-start;
-  }
-  .wa-bubble {
-    max-width: min(76%, 32rem);
-    padding: 0.55rem 0.8rem 0.4rem;
-    border: 2px solid #0B1220;
-    box-shadow: 2px 2px 0 #0B1220;
-    word-wrap: break-word;
-    white-space: pre-wrap;
-  }
-  .wa-bubble.is-me {
-    background: #DCFCE7;
-    border-radius: 16px 16px 4px 16px;
-  }
-  .wa-bubble.is-them {
-    background: #FFFFFF;
-    border-radius: 16px 16px 16px 4px;
-  }
-  .wa-sender-name {
-    font-size: 11px;
-    font-weight: 800;
-    color: #0284C7;
-    margin-bottom: 0.2rem;
-  }
-  .wa-bubble-text {
-    font-size: 13.8px;
-    line-height: 1.48;
-    color: #0B1220;
-  }
-  .wa-bubble-time {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 10px;
-    font-weight: 700;
-    color: #64748B;
-    margin-top: 0.2rem;
-  }
-  .wa-check {
-    color: #0284C7;
-    font-weight: 900;
-  }
-  .wa-composer {
-    display: flex;
-    align-items: flex-end;
-    gap: 0.6rem;
-    padding: 0.7rem 0.95rem;
-    background: #FFFFFF;
-    border-top: 2px solid #0B1220;
-  }
-  .wa-textarea {
-    flex: 1;
-    resize: none;
-    border: 2px solid #0B1220;
-    border-radius: 20px;
-    padding: 0.6rem 0.95rem;
-    font-size: 13.8px;
-    font-family: inherit;
-    max-height: 110px;
-    background: #F8FAFC;
-    outline: none;
-  }
-  .wa-textarea:focus {
-    background: #FFFFFF;
-  }
-  .wa-send-btn {
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
-    border: 2px solid #0B1220;
-    background: #4CE68A;
-    color: #0B1220;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-  }
-  .wa-send-btn:hover {
-    background: #A3FF00;
-  }
-
-  /* === MODALS === */
-  .wa-modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(11, 18, 32, 0.55);
-    z-index: 90;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-  }
-  .wa-modal-backdrop[hidden] {
-    display: none !important;
-  }
-  .wa-modal-box {
-    width: 100%;
-    max-width: 30rem;
-    background: #FFFFFF;
-    border: 2.5px solid #0B1220;
-    border-radius: 20px;
-    box-shadow: 8px 8px 0 #0B1220;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    max-height: 82vh;
-  }
-  .wa-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.9rem 1.1rem;
-    border-bottom: 2px solid #0B1220;
-    background: #F8FAFC;
-  }
-  .wa-modal-close {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    border: 2px solid #0B1220;
-    background: #FFFFFF;
-    font-weight: 800;
-    cursor: pointer;
-  }
-  .wa-account-list {
-    overflow-y: auto;
-    padding: 0.4rem 0;
-  }
-  .wa-account-item {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.7rem 1.1rem;
-    text-decoration: none;
-    border-bottom: 1px solid #F1F5F9;
-  }
-  .wa-account-item:hover {
-    background: #F0FDF4;
-  }
-  .wa-nim-pill {
-    font-size: 11px;
-    font-weight: 800;
-    padding: 0.15rem 0.55rem;
-    border-radius: 999px;
-    background: #FEF08A;
-    border: 1.5px solid #0B1220;
-    color: #0B1220;
-  }
-
-  @media (max-width: 640px) {
-    .wa-room-card {
-      height: calc(100vh - 108px);
-      border-radius: 16px;
-    }
-    .wa-bubble {
-      max-width: 85%;
-    }
-  }
+  .wa-room-identity { flex: 1; min-width: 0; }
+  .wa-room-name { font-size: 15px; font-weight: 800; margin: 0; color: #0B1220; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wa-room-sub { font-size: 11.5px; color: #475569; margin: 0.1rem 0 0; font-weight: 600; }
+  .wa-messages-area { flex: 1; overflow-y: auto; padding: 1rem 1.15rem; display: flex; flex-direction: column; gap: 0.45rem; }
+  .wa-room-empty { margin: auto; max-width: 22rem; text-align: center; background: #FEF9C3; border: 2px solid #0B1220; border-radius: 14px; padding: 0.85rem 1rem; font-size: 12.5px; color: #0B1220; }
+  .wa-date-divider { display: flex; justify-content: center; margin: 0.55rem 0; }
+  .wa-date-divider span { background: #FFFFFF; border: 1.5px solid #0B1220; border-radius: 999px; padding: 0.18rem 0.75rem; font-size: 11px; font-weight: 800; color: #334155; }
+  .wa-bubble-row { display: flex; width: 100%; }
+  .wa-bubble-row.is-me { justify-content: flex-end; }
+  .wa-bubble-row.is-them { justify-content: flex-start; }
+  .wa-bubble { max-width: min(76%, 32rem); padding: 0.55rem 0.8rem 0.4rem; border: 2px solid #0B1220; box-shadow: 2px 2px 0 #0B1220; word-wrap: break-word; white-space: pre-wrap; }
+  .wa-bubble.is-me { background: #DCFCE7; border-radius: 16px 16px 4px 16px; }
+  .wa-bubble.is-them { background: #FFFFFF; border-radius: 16px 16px 16px 4px; }
+  .wa-sender-name { font-size: 11px; font-weight: 800; color: #0284C7; margin-bottom: 0.2rem; }
+  .wa-bubble-text { font-size: 13.8px; line-height: 1.48; color: #0B1220; }
+  .wa-bubble-time { display: flex; justify-content: flex-end; align-items: center; gap: 0.25rem; font-size: 10px; font-weight: 700; color: #64748B; margin-top: 0.2rem; }
+  .wa-check { color: #0284C7; font-weight: 900; }
+  .wa-composer { display: flex; align-items: flex-end; gap: 0.6rem; padding: 0.7rem 0.95rem; background: #FFFFFF; border-top: 2px solid #0B1220; }
+  .wa-textarea { flex: 1; resize: none; border: 2px solid #0B1220; border-radius: 20px; padding: 0.6rem 0.95rem; font-size: 13.8px; font-family: inherit; max-height: 110px; background: #F8FAFC; outline: none; }
+  .wa-send-btn { width: 42px; height: 42px; border-radius: 50%; border: 2px solid #0B1220; background: #4CE68A; color: #0B1220; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+  .wa-modal-backdrop { position: fixed; inset: 0; background: rgba(11, 18, 32, 0.55); z-index: 90; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+  .wa-modal-backdrop[hidden] { display: none !important; }
+  .wa-modal-box { width: 100%; max-width: 30rem; background: #FFFFFF; border: 2.5px solid #0B1220; border-radius: 20px; box-shadow: 8px 8px 0 #0B1220; overflow: hidden; display: flex; flex-direction: column; max-height: 82vh; }
+  .wa-modal-header { display: flex; align-items: center; justify-content: space-between; padding: 0.9rem 1.1rem; border-bottom: 2px solid #0B1220; background: #F8FAFC; }
+  .wa-modal-close { width: 32px; height: 32px; border-radius: 50%; border: 2px solid #0B1220; background: #FFFFFF; font-weight: 800; cursor: pointer; }
+  .wa-account-list { overflow-y: auto; padding: 0.4rem 0; }
+  .wa-account-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 1.1rem; text-decoration: none; border-bottom: 1px solid #F1F5F9; }
+  .wa-account-item:hover { background: #F0FDF4; }
+  .wa-nim-pill { font-size: 11px; font-weight: 800; padding: 0.15rem 0.55rem; border-radius: 999px; background: #FEF08A; border: 1.5px solid #0B1220; color: #0B1220; }
 </style>
 
 <script>
-  // Auto-scroll ke pesan paling bawah di Room Chat
   const scrollBox = document.getElementById('wa-messages-scroll');
-  if (scrollBox) {
-    scrollBox.scrollTop = scrollBox.scrollHeight;
-  }
+  if (scrollBox) scrollBox.scrollTop = scrollBox.scrollHeight;
 
-  // Enter untuk kirim pesan (Shift+Enter untuk baris baru)
   const msgInput = document.getElementById('wa-message-input') as HTMLTextAreaElement | null;
   const composerForm = document.getElementById('wa-composer-form') as HTMLFormElement | null;
   if (msgInput && composerForm) {
     msgInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
-        if (msgInput.value.trim()) {
-          composerForm.submit();
-        }
+        if (msgInput.value.trim()) composerForm.submit();
       }
     });
   }
 
-  // Filter histori chat di Inbox
   const inboxSearch = document.getElementById('inbox-search-input') as HTMLInputElement | null;
   if (inboxSearch) {
     inboxSearch.addEventListener('input', () => {
@@ -875,17 +552,10 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
     });
   }
 
-  // Modal Chat Baru & Pencarian Nama / 2 Digit NIM
   const newChatModal = document.getElementById('new-chat-modal');
   const accountSearch = document.getElementById('account-search-input') as HTMLInputElement | null;
-  const openNewChatBtns = [
-    document.getElementById('open-new-chat-modal'),
-    document.getElementById('fab-new-chat'),
-    document.getElementById('empty-new-chat-btn')
-  ];
-
-  openNewChatBtns.forEach((btn) => {
-    btn?.addEventListener('click', () => {
+  ['open-new-chat-modal', 'fab-new-chat', 'empty-new-chat-btn'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('click', () => {
       if (newChatModal) {
         newChatModal.hidden = false;
         setTimeout(() => accountSearch?.focus(), 50);
@@ -914,7 +584,6 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
     });
   }
 
-  // Modal Grup Baru
   const groupModal = document.getElementById('group-modal');
   document.getElementById('open-group-modal')?.addEventListener('click', () => {
     if (groupModal) groupModal.hidden = false;
@@ -923,7 +592,6 @@ const enrichedMessages = (messages ?? []).map((msg: any) => {
     if (groupModal) groupModal.hidden = true;
   });
 
-  // Tutup modal jika klik area gelap di luar kotak
   [newChatModal, groupModal].forEach((modal) => {
     modal?.addEventListener('click', (e) => {
       if (e.target === modal) modal.hidden = true;
