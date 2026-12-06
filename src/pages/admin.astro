@@ -57,16 +57,16 @@ if (isKetua) {
     <!-- Header Banner Workspace -->
     <div class="mint-layer-card">
       <div style="display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center;">
-        <span class="pill-badge-lime">WORKSPACE PENGURUS BIOTEKNOLOGI 2026</span>
+        <span class="pill-badge-lime">WORKSPACE BPH BIOTEKNOLOGI 2026</span>
         {activeBadges.map((b) => (
           <span class="pill-badge-yellow">{b.toUpperCase()}</span>
         ))}
       </div>
       <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.85rem;margin:0.75rem 0 0.35rem;color:#0B1220;">
-        Panel Kerja Divisi & Pengurus
+        Panel Kerja BPH & BPH
       </h1>
       <p style="margin:0;font-size:13.5px;color:#475569;line-height:1.55;">
-        Halo <strong>{profile.full_name}</strong>. Ruang kerja di bawah ini disekat khusus sesuai kewenangan divisimu.
+        Halo <strong>{profile.full_name}</strong>. Ruang kerja di bawah ini disekat khusus sesuai kewenangan BPH-mu.
       </p>
     </div>
 
@@ -90,7 +90,7 @@ if (isKetua) {
       {isHumas && !isKosma && (
         <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
-            <span class="pill-badge-yellow">DIVISI HUMAS</span>
+            <span class="pill-badge-yellow">BPH HUMAS</span>
             <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
               Monitoring Kotak Masuk Aspirasi
             </h2>
@@ -105,7 +105,7 @@ if (isKetua) {
       {isBendahara && (
         <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
-            <span class="pill-badge-lime">DIVISI BENDAHARA</span>
+            <span class="pill-badge-lime">BPH BENDAHARA</span>
             <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
               Administrasi & Kas Kelas
             </h2>
@@ -120,7 +120,7 @@ if (isKetua) {
       {isSekretaris && (
         <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
-            <span class="pill-badge-lime">DIVISI SEKRETARIS</span>
+            <span class="pill-badge-lime">BPH SEKRETARIS</span>
             <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
               Persuratan & Arsip Angkatan
             </h2>

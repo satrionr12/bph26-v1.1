@@ -110,7 +110,7 @@ const perms = getPermissions(profile);
               <small>Akses seluruh 38 mahasiswa Bioteknologi 2026</small>
             </a>
             <a href="/login?mode=bph" class="dropdown-link">
-              <strong>Login BPH / Pengurus</strong>
+              <strong>Login BPH / BPH</strong>
               <small>Ketua, Kosma, Sekretaris, Bendahara, PDD, Humas, PJMK</small>
             </a>
           </div>
@@ -123,10 +123,10 @@ const perms = getPermissions(profile);
 <!-- Modal Warning Integritas Voice saat User sedang Login -->
 <div id="voice-integrity-modal" class="modal-backdrop" role="dialog" aria-modal="true">
   <div class="modal-box">
-    <span class="badge badge-amber">Peringatan Integritas Pengurus &amp; Anggota</span>
+    <span class="badge badge-amber">Peringatan Integritas BPH &amp; Anggota</span>
     <h3 style="margin:0.65rem 0 0.4rem; font-size:1.2rem;">Konfirmasi Mode Anonim Voice</h3>
     <p style="color:var(--muted); font-size:0.92rem; margin-bottom:1.25rem;">
-      “Atas nama integritas pengurus, kamu diperkenankan anonim untuk pakai fitur Voice”
+      “Atas nama integritas BPH, kamu diperkenankan anonim untuk pakai fitur Voice”
     </p>
     <div style="display:flex; flex-wrap:wrap; gap:0.55rem; justify-content:flex-end;">
       <form id="voice-logout-form" method="POST" action="/api/auth/logout" style="margin:0;">
