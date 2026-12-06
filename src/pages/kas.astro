@@ -235,14 +235,14 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           </div>
 
           <div id="income_type_wrapper" style="display:none;">
-            <label for="income_type">Jenis / Tipe Pemasukan Non-Rutin (Input Teks Bebas)</label>
+            <label for="income_type">Jenis / Tipe Pemasukan Non-Rutin</label>
             <input
               id="income_type"
               name="income_type"
               type="text"
               value="Kas Rutin"
               list="income-type-list"
-              placeholder="Ketik bebas: Pembayaran PDH, Iuran Acara Angkatan, Dana Usaha, dll..."
+              placeholder="patungan bukber, etc"
               required
             />
             <datalist id="income-type-list">
@@ -306,13 +306,13 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           <input type="hidden" name="action" value="kas_keluar" />
 
           <div>
-            <label for="category">Jenis / Tipe Pengeluaran (Input Teks Bebas)</label>
+            <label for="category">Jenis / Tipe Pengeluaran</label>
             <input
               id="category"
               name="category"
               type="text"
               list="expense-type-list"
-              placeholder="Ketik bebas: Produksi PDH, Konsumsi Acara, Fotokopi Modul, dll..."
+              placeholder="patungan bukber, etc"
               required
             />
             <datalist id="expense-type-list">
