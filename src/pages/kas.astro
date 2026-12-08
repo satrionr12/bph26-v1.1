@@ -274,7 +274,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
             </div>
           </div>
 
-          <div id="rutin_config_box" style="padding:0.65rem 0.8rem;border-radius:0.75rem;background:#F8FAFC;border:1.5px dashed #94A3B8;display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+          <div id="rutin_cfg_wrap" style="display:flex;flex-direction:column;gap:0.45rem;"><div style="display:flex;justify-content:flex-end;"><button type="button" id="toggle_rutin_cfg" style="background:none;border:1px solid #CBD5E1;border-radius:0.5rem;padding:0.25rem 0.6rem;font-size:11.5px;font-weight:700;color:#475569;cursor:pointer;">⚙ Atur Nominal &amp; Siklus</button></div><div id="rutin_config_box" style="display:none;padding:0.65rem 0.8rem;border-radius:0.75rem;background:#F8FAFC;border:1.5px dashed #94A3B8;grid-template-columns:1fr 1fr;gap:0.6rem;">
             <div>
               <label for="cfg_default_amt" style="font-size:11.5px;">Nominal Default / Periode (Rp)</label>
               <input id="cfg_default_amt" type="number" value="5000" min="500" step="500" style="padding:0.4rem 0.6rem;font-size:12.5px;" />
@@ -289,6 +289,8 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
             </div>
           </div>
 
+          </div>
+
           <div id="amount_week_grid" class="grid grid-2">
             <div>
               <label for="amount">Total Nominal (Rp)</label>
@@ -300,7 +302,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
                 <input id="week_number" name="week_number" type="number" value={activeWeek} min="1" max="32" />
               </div>
               <div>
-                <label for="weeks_count">Jml Minggu</label>
+                <label for="weeks_count">Jml Siklus</label>
                 <input id="weeks_count" name="weeks_count" type="number" value="1" min="1" max="32" />
               </div>
             </div>
@@ -387,7 +389,11 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
     const weekBox = document.getElementById("week_number_box");
     const weekInput = document.getElementById("week_number");
     const amountGrid = document.getElementById("amount_week_grid");
+    const cfgWrap = document.getElementById("rutin_cfg_wrap");
+    const cfgBtn = document.getElementById("toggle_rutin_cfg");
     const cfgBox = document.getElementById("rutin_config_box");
+    let cfgOpen = false;
+    cfgBtn?.addEventListener("click", () => { cfgOpen = !cfgOpen; if (cfgBox) cfgBox.style.display = cfgOpen ? "grid" : "none"; cfgBtn.textContent = cfgOpen ? "✕ Tutup Pengaturan" : "⚙ Atur Nominal & Siklus"; });
     const cfgAmtInput = document.getElementById("cfg_default_amt");
     const cfgCycleSelect = document.getElementById("cfg_cycle");
     const amountInput = document.getElementById("amount");
@@ -429,7 +435,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           incomeTypeInput.focus();
         }
       }
-      if (weekBox) weekBox.style.display = isOn ? "grid" : "none"; if (cfgBox) cfgBox.style.display = isOn ? "grid" : "none"; if (weeksCountInput) weeksCountInput.disabled = !isOn; if (isOn) recalcKasAmount();
+      if (weekBox) weekBox.style.display = isOn ? "grid" : "none"; if (cfgWrap) cfgWrap.style.display = isOn ? "flex" : "none"; if (!isOn && cfgBox) { cfgOpen = false; cfgBox.style.display = "none"; if (cfgBtn) cfgBtn.textContent = "⚙ Atur Nominal & Siklus"; } if (weeksCountInput) weeksCountInput.disabled = !isOn; if (isOn) recalcKasAmount();
       if (weekInput) weekInput.disabled = !isOn;
       if (amountGrid) amountGrid.className = isOn ? "grid grid-2" : "grid";
     }
