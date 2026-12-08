@@ -92,43 +92,39 @@ if (Astro.request.method === 'POST' && canManageKas) {
       return Astro.redirect(`/kas?week=${weekNumber || activeWeek}&kelas=${activeClassScope}`);
     }
   } else if (action === "batch_kas_update") {
-    const rawUpdates = String(form.get("updates_json") ?? "[]");
-    const redirectWeek = Number(form.get("redirect_week") ?? activeWeek);
+    const raw = String(form.get("updates_json") ?? "[]");
+    const rw = Number(form.get("redirect_week") ?? activeWeek);
     try {
-      const items = JSON.parse(rawUpdates);
-      if (Array.isArray(items) && items.length > 0) {
-        const payload = items.filter((x) => x && x.student_id && Number(x.week_number) >= 1).map((x) => ({
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length) {
+        const rows = arr.filter((x: any) => x && x.student_id && Number(x.week_number) >= 1).map((x: any) => ({
           student_id: String(x.student_id),
           week_number: Number(x.week_number),
           amount: 5000,
           is_paid: Boolean(x.is_paid),
-          paid_at: new Date().toISO))),
+          paid_at: new Date().toISOString(),
           recorded_by: profile.id
         }));
-        if (payload.length > 0) {
-          await supabase.from("kas_weekly_records").upsert(payload, { onConflict: "student_id,week_number" });
+        if (rows.length) {
+          await supabase.from("kas_weekly_records").upsert(rows, { onConflict: "student_id,week_number" });
         }
       }
     } catch {}
-    return Astro.redirect(`/kas?week=${redirectWeek}&kelas=${activeClassScope}`);
+    return Astro.redirect(`/kas?week=${rw}&kelas=${activeClassScope}`);
   } else if (action === "toggle_status") {
     const studentId = String(form.get('student_id') ?? '');
     const weekNumber = Number(form.get('week_number') ?? activeWeek);
     const nextPaid = form.get('next_paid') === 'true';
-
     if (studentId) {
-      await supabase.from('kas_weekly_records').upsert(
-        {
-          student_id: studentId,
-          week_number: weekNumber,
-          amount: 5000,
-          is_paid: nextPaid,
-          paid_at: new Date().toISOString(),
-          recorded_by: profile.id
-        },
-        { onConflict: 'student_id,week_number' }
-      );
-      return Astro.redirect(`/kas?week=${weekNumber}`);
+      await supabase.from('kas_weekly_records').upsert({
+        student_id: studentId,
+        week_number: weekNumber,
+        amount: 5000,
+        is_paid: nextPaid,
+        paid_at: new Date().toISOString(),
+        recorded_by: profile.id
+      }, { onConflict: 'student_id,week_number' });
+      return Astro.redirect(`/kas?week=${weekNumber}&kelas=${activeClassScope}`);
     }
   } else if (action === 'kas_keluar') {
     const category = String(form.get('category') ?? '').trim();
