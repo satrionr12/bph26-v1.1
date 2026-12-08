@@ -307,16 +307,6 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           </div>
 
           <div id="inc_description_wrapper" style="display:none;">
-              <label for="amount">Nominal (Rp)</label>
-              <input id="amount" name="amount" type="number" value="5000" min="500" required />
-            </div>
-            <div id="week_number_box">
-              <label for="week_number">Kas Minggu Ke-</label>
-              <input id="week_number" name="week_number" type="number" value={activeWeek} min="1" max="32" />
-            </div>
-          </div>
-
-          <div id="inc_description_wrapper"<div id="inc_description_wrapper" style="display:none;">
             <label for="inc_description">Catatan / Keterangan Tambahan</label>
             <input
               id="inc_description"
