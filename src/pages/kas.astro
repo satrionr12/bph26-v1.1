@@ -274,8 +274,39 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
             </div>
           </div>
 
+          <div id="rutin_config_box" style="padding:0.65rem 0.8rem;border-radius:0.75rem;background:#F8FAFC;border:1.5px dashed #94A3B8;display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+            <div>
+              <label for="cfg_default_amt" style="font-size:11.5px;">Nominal Default / Periode (Rp)</label>
+              <input id="cfg_default_amt" type="number" value="5000" min="500" step="500" style="padding:0.4rem 0.6rem;font-size:12.5px;" />
+            </div>
+            <div>
+              <label for="cfg_cycle" style="font-size:11.5px;">Siklus Penagihan Kas</label>
+              <select id="cfg_cycle" name="cycle_label" style="padding:0.4rem 0.6rem;font-size:12.5px;">
+                <option value="1 Minggu Sekali">1 Minggu Sekali</option>
+                <option value="2 Minggu Sekali">2 Minggu Sekali</option>
+                <option value="1 Bulan Sekali">1 Bulan Sekali</option>
+              </select>
+            </div>
+          </div>
+
           <div id="amount_week_grid" class="grid grid-2">
-            <div id="inc_description_wrapper" style="display:none;">
+            <div>
+              <label for="amount">Total Nominal (Rp)</label>
+              <input id="amount" name="amount" type="number" value="5000" min="500" required />
+            </div>
+            <div id="week_number_box" style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
+              <div>
+                <label for="week_number">Mulai Minggu</label>
+                <input id="week_number" name="week_number" type="number" value={activeWeek} min="1" max="32" />
+              </div>
+              <div>
+                <label for="weeks_count">Jml Minggu</label>
+                <input id="weeks_count" name="weeks_count" type="number" value="1" min="1" max="32" />
+              </div>
+            </div>
+          </div>
+
+          <div id="inc_description_wrapper" style="display:none;">
               <label for="amount">Nominal (Rp)</label>
               <input id="amount" name="amount" type="number" value="5000" min="500" required />
             </div>
@@ -366,6 +397,25 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
     const weekBox = document.getElementById("week_number_box");
     const weekInput = document.getElementById("week_number");
     const amountGrid = document.getElementById("amount_week_grid");
+    const cfgBox = document.getElementById("rutin_config_box");
+    const cfgAmtInput = document.getElementById("cfg_default_amt");
+    const cfgCycleSelect = document.getElementById("cfg_cycle");
+    const amountInput = document.getElementById("amount");
+    const weeksCountInput = document.getElementById("weeks_count");
+    const savedAmt = localStorage.getItem("bph_kas_default_amt");
+    const savedCycle = localStorage.getItem("bph_kas_cycle");
+    if (savedAmt && cfgAmtInput) cfgAmtInput.value = savedAmt;
+    if (savedCycle && cfgCycleSelect) cfgCycleSelect.value = savedCycle;
+    function recalcKasAmount() {
+      if (!rutinToggle?.checked) return;
+      const base = Math.max(500, Number(cfgAmtInput?.value || 5000));
+      const cnt = Math.max(1, Math.min(32, Number(weeksCountInput?.value || 1)));
+      if (amountInput) amountInput.value = String(base * cnt);
+    }
+    cfgAmtInput?.addEventListener("input", () => { localStorage.setItem("bph_kas_default_amt", cfgAmtInput.value); recalcKasAmount(); });
+    cfgCycleSelect?.addEventListener("change", () => { localStorage.setItem("bph_kas_cycle", cfgCycleSelect.value); syncRutinToggle(); });
+    weeksCountInput?.addEventListener("input", recalcKasAmount);
+    recalcKasAmount();
     const incDescWrap = document.getElementById("inc_description_wrapper");
     const incDescInput = document.getElementById("inc_description");
     const incDescWrap = document.getElementById("inc_description_wrapper");
@@ -393,7 +443,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           incomeTypeInput.focus();
         }
       }
-      if (weekBox) weekBox.style.display = isOn ? "block" : "none";
+      if (weekBox) weekBox.style.display = isOn ? "grid" : "none"; if (cfgBox) cfgBox.style.display = isOn ? "grid" : "none"; if (weeksCountInput) weeksCountInput.disabled = !isOn; if (isOn) recalcKasAmount();
       if (weekInput) weekInput.disabled = !isOn;
       if (amountGrid) amountGrid.className = isOn ? "grid grid-2" : "grid";
     }
