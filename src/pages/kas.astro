@@ -275,7 +275,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           </div>
 
           <div id="amount_week_grid" class="grid grid-2">
-            <div>
+            <div id="inc_description_wrapper" style="display:none;">
               <label for="amount">Nominal (Rp)</label>
               <input id="amount" name="amount" type="number" value="5000" min="500" required />
             </div>
@@ -368,6 +368,8 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
     const amountGrid = document.getElementById("amount_week_grid");
     const incDescWrap = document.getElementById("inc_description_wrapper");
     const incDescInput = document.getElementById("inc_description");
+    const incDescWrap = document.getElementById("inc_description_wrapper");
+    const incDescInput = document.getElementById("inc_description");
 
     function syncRutinToggle() {
       const isOn = Boolean(rutinToggle?.checked);
@@ -379,6 +381,8 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           : "Aktifkan mode kas rutin bila tipe kas masuk adalah kas mingguan kelas";
       }
       if (incomeTypeWrap) incomeTypeWrap.style.display = isOn ? "none" : "block";
+      if (incDescWrap) incDescWrap.style.display = isOn ? "none" : "block";
+      if (incDescInput && isOn) incDescInput.value = "";
       if (incDescWrap) incDescWrap.style.display = isOn ? "none" : "block";
       if (incDescInput && isOn) incDescInput.value = "";
       if (incomeTypeInput) {
