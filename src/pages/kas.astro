@@ -408,8 +408,6 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
     recalcKasAmount();
     const incDescWrap = document.getElementById("inc_description_wrapper");
     const incDescInput = document.getElementById("inc_description");
-    const incDescWrap = document.getElementById("inc_description_wrapper");
-    const incDescInput = document.getElementById("inc_description");
 
     function syncRutinToggle() {
       const isOn = Boolean(rutinToggle?.checked);
@@ -421,8 +419,6 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
           : "Aktifkan mode kas rutin bila tipe kas masuk adalah kas mingguan kelas";
       }
       if (incomeTypeWrap) incomeTypeWrap.style.display = isOn ? "none" : "block";
-      if (incDescWrap) incDescWrap.style.display = isOn ? "none" : "block";
-      if (incDescInput && isOn) incDescInput.value = "";
       if (incDescWrap) incDescWrap.style.display = isOn ? "none" : "block";
       if (incDescInput && isOn) incDescInput.value = "";
       if (incomeTypeInput) {
