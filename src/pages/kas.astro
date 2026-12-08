@@ -458,35 +458,31 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
     });
 
     nimInput?.addEventListener("input", () => {
-      const val = nimInput.value.replace(/\D/g, "").slice(0, 2);
+      const val = nimInput.value.replace(/D/g, "").slice(0, 2);
       nimInput.value = val;
-
-      if (!val) {
+      if (val.length < 2) {
         if (hiddenId) hiddenId.value = "";
         if (preview) {
-          preview.textContent = "Wajib ketik 2 digit NIM belakang mahasiswa kelas ini";
+          preview.textContent = val.length === 1 ? `Ketik 1 digit NIM lagi (${val}_)...` : "Wajib ketik 2 digit NIM belakang mahasiswa kelas ini";
           preview.style.background = "#F8FAFC";
           preview.style.borderColor = "#CBD5E1";
           preview.style.color = "#475569";
         }
         return;
       }
-
-      const padded = val.length === 1 ? "0" + val : val;
-      const found = classRoster.find((m) => m.nim.endsWith(val) || m.nim.endsWith(padded));
-
-      if (found) {
-        if (hiddenId) hiddenId.value = found.id;
+      const match = (classRoster || []).find((s) => String(s.nim || "").trim().slice(-2) === val);
+      if (match) {
+        if (hiddenId) hiddenId.value = match.id;
         if (preview) {
-          preview.textContent = "✔ " + found.full_name + " (" + found.nim + ")";
+          preview.textContent = `✔ ${match.full_name} (${match.nim})`;
           preview.style.background = "#DCFCE7";
-          preview.style.borderColor = "#0B1220";
+          preview.style.borderColor = "#15803D";
           preview.style.color = "#14532D";
         }
       } else {
         if (hiddenId) hiddenId.value = "";
         if (preview) {
-          preview.textContent = "⚠ Tidak ada mahasiswa di kelas ini dengan NIM berakhiran " + val;
+          preview.textContent = `✖ NIM berakhiran "${val}" tidak ditemukan di kelas ini`;
           preview.style.background = "#FEE2E2";
           preview.style.borderColor = "#991B1B";
           preview.style.color = "#991B1B";
