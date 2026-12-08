@@ -99,7 +99,7 @@ if (Astro.request.method === 'POST') {
       <form method="POST" enctype="multipart/form-data" style="margin-top:1.25rem;display:flex;flex-direction:column;gap:0.95rem;">
         <div>
           <label for="sender">Pengirim (From:)</label>
-          <input id="sender" name="sender" type="text" placeholder="Contoh: Anonim, Pengagum Rahasia, atau Nama Panggilan..." class="neo-input" />
+          <input id="sender" name="sender" type="text" class="neo-input" />
         </div>
 
         <div>
@@ -108,7 +108,6 @@ if (Astro.request.method === 'POST') {
             id="recipient"
             name="recipient"
             type="text"
-            placeholder="Contoh: Teman sekelompok praktikum, Kelas A, atau All..."
             class="neo-input"
           />
         </div>
@@ -119,7 +118,6 @@ if (Astro.request.method === 'POST') {
             id="message"
             name="message"
             rows="4"
-            placeholder="Tulis pesan menfessmu di sini..."
             class="neo-input"
           ></textarea>
         </div>
