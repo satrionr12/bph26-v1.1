@@ -14,7 +14,8 @@ let errMsg = '';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const recipient = String(form.get('recipient') || 'Angkatan Bioteknologi 2026').trim();
+  const sender = String(form.get('sender') || '').trim() || 'Anonim';
+  const recipient = String(form.get('recipient') || '').trim() || 'Angkatan Bioteknologi 2026';
   const message = String(form.get('message') || '').trim();
   const photoFile = form.get('photo') as File | null;
 
@@ -51,12 +52,11 @@ if (Astro.request.method === 'POST') {
     }
 
     if (!errMsg) {
-      const { error: insertErr } = await db.from('menfess').insert({
-        recipient,
-        message: message || '(Kiriman Foto)',
-        image_url: uploadedImageUrl,
-        status: 'pending'
-      });
+      let { error: insertErr } = await db.from('menfess').insert({ sender, recipient, message: message || '(Kiriman Foto)', image_url: uploadedImageUrl, status: 'pending' });
+      if (insertErr && /sender/i.test(insertErr.message)) {
+        const fb = await db.from('menfess').insert({ recipient: recipient + ' (From: ' + sender + ')', message: message || '(Kiriman Foto)', image_url: uploadedImageUrl, status: 'pending' });
+        insertErr = fb.error;
+      }
 
       if (insertErr) {
         errMsg = 'Gagal mengirim menfess: ' + insertErr.message;
@@ -97,6 +97,11 @@ if (Astro.request.method === 'POST') {
       )}
 
       <form method="POST" enctype="multipart/form-data" style="margin-top:1.25rem;display:flex;flex-direction:column;gap:0.95rem;">
+        <div>
+          <label for="sender">Pengirim (From:)</label>
+          <input id="sender" name="sender" type="text" placeholder="Contoh: Anonim, Pengagum Rahasia, atau Nama Panggilan..." class="neo-input" />
+        </div>
+
         <div>
           <label for="recipient">Untuk Siapa (To:)</label>
           <input
