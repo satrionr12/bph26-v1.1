@@ -472,7 +472,7 @@ const _resolvedRoleTitle = _specificBphRoles.length > 0
             {recentMenfess.map((m: any) => (
               <div style="padding:1rem;border-radius:1rem;border:1.5px solid #0B1220;background:#F8FAFC;display:flex;flex-direction:column;justify-content:space-between;gap:0.75rem;">
                 <div>
-                  {(() => { const rawRec = String(m.recipient || "Angkatan"); const match = rawRec.match(/^(.*?)s*(From:s*(.+?))$/); const cleanTo = match ? match[1].trim() : rawRec; const cleanFrom = m.sender || (match ? match[2].trim() : "Anonim"); return (<div style="display:flex;flex-wrap:wrap;gap:0.35rem;"><span class="pill-badge-yellow" style="font-size:10px;">From: {cleanFrom}</span><span class="pill-badge-lime" style="font-size:10px;">To: {cleanTo}</span></div>); })()}
+                  {(() => { const rawRec = String(m.recipient || "Angkatan"); const parts = rawRec.split("(From:"); const cleanTo = parts[0].trim(); const cleanFrom = (m.sender || (parts[1] ? parts[1].replace(/[)]+$/, "").trim() : "Anonim")).replace(/^From:s*/i, ""); return (<div style="display:flex;flex-wrap:wrap;gap:0.35rem;"><span class="pill-badge-yellow" style="font-size:10px;">From: {cleanFrom}</span><span class="pill-badge-lime" style="font-size:10px;">To: {cleanTo}</span></div>); })()}
                   <p style="margin:0.55rem 0 0;font-size:13px;color:#0B1220;white-space:pre-line;">{m.message}</p>
                   {m.image_url && (
                     <img
