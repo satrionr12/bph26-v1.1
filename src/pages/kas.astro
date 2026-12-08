@@ -91,40 +91,24 @@ if (Astro.request.method === 'POST' && canManageKas) {
 
       return Astro.redirect(`/kas?week=${weekNumber || activeWeek}&kelas=${activeClassScope}`);
     }
-  } else if (action === "batch_kas_update") {
-    const raw = String(form.get("updates_json") ?? "[]");
-    const rw = Number(form.get("redirect_week") ?? activeWeek);
-    try {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr) && arr.length) {
-        const rows = arr.filter((x: any) => x && x.student_id && Number(x.week_number) >= 1).map((x: any) => ({
-          student_id: String(x.student_id),
-          week_number: Number(x.week_number),
-          amount: 5000,
-          is_paid: Boolean(x.is_paid),
-          paid_at: new Date().toISOString(),
-          recorded_by: profile.id
-        }));
-        if (rows.length) {
-          await supabase.from("kas_weekly_records").upsert(rows, { onConflict: "student_id,week_number" });
-        }
-      }
-    } catch {}
-    return Astro.redirect(`/kas?week=${rw}&kelas=${activeClassScope}`);
   } else if (action === "toggle_status") {
     const studentId = String(form.get('student_id') ?? '');
     const weekNumber = Number(form.get('week_number') ?? activeWeek);
     const nextPaid = form.get('next_paid') === 'true';
+
     if (studentId) {
-      await supabase.from('kas_weekly_records').upsert({
-        student_id: studentId,
-        week_number: weekNumber,
-        amount: 5000,
-        is_paid: nextPaid,
-        paid_at: new Date().toISOString(),
-        recorded_by: profile.id
-      }, { onConflict: 'student_id,week_number' });
-      return Astro.redirect(`/kas?week=${weekNumber}&kelas=${activeClassScope}`);
+      await supabase.from('kas_weekly_records').upsert(
+        {
+          student_id: studentId,
+          week_number: weekNumber,
+          amount: 5000,
+          is_paid: nextPaid,
+          paid_at: new Date().toISOString(),
+          recorded_by: profile.id
+        },
+        { onConflict: 'student_id,week_number' }
+      );
+      return Astro.redirect(`/kas?week=${weekNumber}`);
     }
   } else if (action === 'kas_keluar') {
     const category = String(form.get('category') ?? '').trim();
@@ -461,12 +445,12 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
     });
   </script>
 
-  <!-- Checklist Status Bayar Mahasiswa (Centang Biru / Merah + Minggu Terlewat) -->
+  <!-- Checklist Status Bayar Mahasiswa (Centang Hijau / Merah + Minggu Terlewat) -->
   <div class="card" style="margin-bottom:1.5rem;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.65rem; margin-bottom:0.85rem;">
       <div>
         <h2 style="margin:0; font-size:1.15rem;">Checklist Pembayaran Kas Minggu Ke-{activeWeek}</h2>
-        <small style="color:var(--muted);">Centang Biru = Sudah Bayar • Silang Merah = Belum Bayar • Total minggu terlewat dihitung hingga Minggu ke-{maxRecordedWeek}.</small>
+        <small style="color:var(--muted);">Centang Hijau = Sudah Bayar • Silang Merah = Belum Bayar • Total minggu terlewat dihitung hingga Minggu ke-{maxRecordedWeek}.</small>
       </div>
       <div style="display:flex; align-items:center; gap:0.45rem;">
         <label for="week_pick" style="margin:0;">Lihat Minggu:</label>
@@ -507,7 +491,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
                 <td>{s.nim}</td>
                 <td>
                   {isPaid ? (
-                    <span class="badge" style="background:#dbeafe; color:#1d4ed8;">✔ Centang Biru (Lunas)</span>
+                    <span class="badge" style="background:#dcfce7; color:#15803d;">✔ Centang Hijau (Lunas)</span>
                   ) : (
                     <span class="badge" style="background:#fee2e2; color:#b91c1c;">✖ Merah (Belum Bayar)</span>
                   )}
@@ -525,7 +509,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
                       <input type="hidden" name="week_number" value={activeWeek} />
                       <input type="hidden" name="next_paid" value={isPaid ? 'false' : 'true'} />
                       <button type="submit" class={`btn ${isPaid ? 'btn-danger' : 'btn-primary'}`} style="padding:0.3rem 0.65rem; font-size:0.78rem;">
-                        {isPaid ? 'Tandai Merah' : 'Centang Biru'}
+                        {isPaid ? 'Tandai Merah' : 'Centang Hijau'}
                       </button>
                     </form>
                   </td>
@@ -538,7 +522,6 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
     </div>
   </div>
 
-  <script is:inline src="/kas-batch.js"></script>
   <!-- Riwayat Kas Masuk & Kas Keluar -->
   <div class="card">
     <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Buku Kas Masuk &amp; Keluar</h2>
