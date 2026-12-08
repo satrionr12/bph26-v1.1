@@ -1,10 +1,16 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-// Hubungkan dengan helper proyekmu:
-// import { supabase } from '../lib/supabase';
-// import { getSessionUser } from '../lib/session';
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { getAuthenticatedSession } from '@lib/auth';
+import { createSupabaseAdminClient } from '@lib/supabase';
 
 export const prerender = false;
+
+const { user, profile } = await getAuthenticatedSession(Astro.cookies);
+if (!user || !profile) {
+  return Astro.redirect('/?auth_required=1');
+}
+
+const supabase = createSupabaseAdminClient();
 
 interface ProfileRow {
   id: string;
@@ -48,286 +54,287 @@ const activeWeek = Math.max(1, Number(url.searchParams.get('week') || 1));
 const activeClassScope = (url.searchParams.get('kelas') || 'ALL').trim();
 const showBphPopup = url.searchParams.get('welcome_bph') === '1';
 
-// Isi dengan instance client Supabase & user aktif proyekmu:
-const supabase: any = null;
-const currentUser: ProfileRow | null = null;
+const normRoles: string[] = Array.isArray(profile.roles)
+  ? profile.roles.map((r: string) => String(r).toLowerCase().trim())
+  : [];
+const isKetua = normRoles.some((r) => r.includes('ketua') || r === 'admin');
+const isBendahara = isKetua || normRoles.some((r) => r.includes('bendahara'));
 
 let defaultNominal = 10000;
 let cycleLabel = 'Mingguan';
 let feedbackMsg = '';
 let feedbackType: 'ok' | 'err' = 'ok';
 
-if (supabase) {
-  const { data: cfgData } = await supabase
-    .from('kas_config')
-    .select('default_nominal, cycle_label')
-    .eq('id', 1)
-    .maybeSingle();
-  if (cfgData?.default_nominal) defaultNominal = Number(cfgData.default_nominal);
-  if (cfgData?.cycle_label) cycleLabel = String(cfgData.cycle_label);
-}
+const { data: cfgData } = await supabase
+  .from('kas_config')
+  .select('default_nominal, cycle_label')
+  .eq('id', 1)
+  .maybeSingle();
+if (cfgData?.default_nominal) defaultNominal = Number(cfgData.default_nominal);
+if (cfgData?.cycle_label) cycleLabel = String(cfgData.cycle_label);
 
-if (Astro.request.method === 'POST' && supabase) {
-  const form = await Astro.request.formData();
-  const action = String(form.get('action') || '');
+if (Astro.request.method === 'POST') {
+  if (!isBendahara) {
+    feedbackMsg = 'Akses ditolak: hanya Bendahara atau Ketua yang dapat mengubah data kas.';
+    feedbackType = 'err';
+  } else {
+    const form = await Astro.request.formData();
+    const action = String(form.get('action') || '');
 
-  // 1. Konfigurasi Nominal & Siklus
-  if (action === 'save_kas_config') {
-    const parsedNom = Number(String(form.get('default_nominal') || defaultNominal).replace(/\D/g, ''));
-    const nextCycle = String(form.get('cycle_label') || cycleLabel).trim() || 'Mingguan';
-    if (parsedNom > 0) {
-      const { error } = await supabase.from('kas_config').upsert(
-        {
-          id: 1,
-          default_nominal: parsedNom,
-          cycle_label: nextCycle,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'id' }
-      );
-      if (error) {
-        feedbackMsg = `Gagal menyimpan konfigurasi: ${error.message}`;
-        feedbackType = 'err';
-      } else {
-        defaultNominal = parsedNom;
-        cycleLabel = nextCycle;
-        feedbackMsg = `Pengaturan kas rutin diperbarui: Rp ${defaultNominal.toLocaleString('id-ID')} (${cycleLabel}).`;
-      }
-    }
-  }
-
-  // 2. Kas Masuk Rutin (Dukung 2 digit NIM terakhir ATAU pencarian nama + slider jumlah minggu)
-  if (action === 'add_kas_income') {
-    const selectedStudentId = String(form.get('selected_student_id') || '').trim();
-    const studentQuery = String(form.get('student_query') || '').trim();
-    const weeksCount = Math.min(16, Math.max(1, Number(form.get('weeks_count') || 1)));
-    const startWeek = Math.max(1, Number(form.get('start_week') || activeWeek));
-    const perWeekNominal = Number(String(form.get('unit_nominal') || defaultNominal).replace(/\D/g, '')) || defaultNominal;
-    const totalAmount = perWeekNominal * weeksCount;
-    const customNote = String(form.get('description') || '').trim();
-
-    const { data: roster } = await supabase
-      .from('profiles')
-      .select('id, nim, full_name, class_name, is_active')
-      .not('nim', 'is', null);
-
-    const allRoster: ProfileRow[] = roster || [];
-    let matched: ProfileRow | undefined;
-
-    if (selectedStudentId) {
-      matched = allRoster.find((p) => String(p.id) === selectedStudentId);
-    }
-    if (!matched && /^\d{2}$/.test(studentQuery)) {
-      matched = allRoster.find((p) => String(p.nim || '').trim().endsWith(studentQuery));
-    }
-    if (!matched && studentQuery.length >= 2) {
-      const qLower = studentQuery.toLowerCase();
-      const nameMatches = allRoster.filter(
-        (p) =>
-          String(p.full_name || '').toLowerCase().includes(qLower) ||
-          String(p.nim || '').toLowerCase().includes(qLower)
-      );
-      if (nameMatches.length === 1) {
-        matched = nameMatches[0];
-      } else if (nameMatches.length > 1) {
-        feedbackMsg = `Ditemukan ${nameMatches.length} nama mirip "${studentQuery}". Pilih langsung dari daftar saran.`;
-        feedbackType = 'err';
-      }
-    }
-
-    if (!matched) {
-      if (!feedbackMsg) {
-        feedbackMsg = `Mahasiswa "${studentQuery}" tidak ditemukan. Ketik 2 digit NIM terakhir atau pilih nama dari saran.`;
-        feedbackType = 'err';
-      }
-    } else {
-      const nowIso = new Date().toISOString();
-      const txDate = nowIso.slice(0, 10);
-      const endWeek = startWeek + weeksCount - 1;
-      const weekRangeLabel =
-        weeksCount === 1 ? `Minggu ke-${startWeek}` : `Minggu ke-${startWeek} s.d. ${endWeek} (${weeksCount} minggu)`;
-      const desc = customNote || `Kas Rutin ${weekRangeLabel} - ${matched.full_name}`;
-
-      const paymentRows = Array.from({ length: weeksCount }, (_, idx) => ({
-        student_id: String(matched!.id),
-        week_number: startWeek + idx,
-        is_paid: true,
-        amount: perWeekNominal,
-        updated_at: nowIso,
-      }));
-
-      const { error: payErr } = await supabase
-        .from('kas_payments')
-        .upsert(paymentRows, { onConflict: 'student_id,week_number' });
-
-      const { error: txErr } = await supabase.from('kas_transactions').insert({
-        tx_type: 'income',
-        student_id: matched.id,
-        week_number: startWeek,
-        amount: totalAmount,
-        category: 'Kas Rutin',
-        description: desc,
-        tx_date: txDate,
-        recorded_by: currentUser?.id || null,
-        class_name: matched.class_name || currentUser?.class_name || null,
-      });
-
-      if (payErr || txErr) {
-        feedbackMsg = `Gagal mencatat kas: ${(payErr || txErr)?.message}`;
-        feedbackType = 'err';
-      } else {
-        feedbackMsg = `Kas masuk Rp ${totalAmount.toLocaleString('id-ID')} (${weekRangeLabel}) tercatat untuk ${matched.full_name} (${matched.nim}).`;
-      }
-    }
-  }
-
-  // 3. Toggle Status Tunggal per Baris
-  if (action === 'toggle_status') {
-    const studentId = String(form.get('student_id') || '').trim();
-    const weekNum = Math.max(1, Number(form.get('week_number') || activeWeek));
-    const nextPaid = String(form.get('next_paid') || 'true') === 'true';
-
-    if (studentId) {
-      const { error } = await supabase.from('kas_payments').upsert(
-        {
-          student_id: studentId,
-          week_number: weekNum,
-          is_paid: nextPaid,
-          amount: nextPaid ? defaultNominal : 0,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'student_id,week_number' }
-      );
-
-      if (nextPaid && !error) {
-        const { data: prof } = await supabase
-          .from('profiles')
-          .select('full_name, class_name')
-          .eq('id', studentId)
-          .maybeSingle();
-
-        await supabase.from('kas_transactions').insert({
-          tx_type: 'income',
-          student_id: studentId,
-          week_number: weekNum,
-          amount: defaultNominal,
-          category: 'Kas Rutin',
-          description: `Pembayaran Minggu ke-${weekNum}${prof?.full_name ? ` - ${prof.full_name}` : ''}`,
-          tx_date: new Date().toISOString().slice(0, 10),
-          recorded_by: currentUser?.id || null,
-          class_name: prof?.class_name || currentUser?.class_name || null,
-        });
-      }
-
-      if (error) {
-        feedbackMsg = `Gagal memperbarui status: ${error.message}`;
-        feedbackType = 'err';
-      } else {
-        feedbackMsg = `Status Minggu ke-${weekNum} diperbarui (${nextPaid ? 'Lunas' : 'Belum Bayar'}).`;
-      }
-    }
-  }
-
-  // 4. Simpan Batch Mode Edit Ceklis Mingguan
-  if (action === 'batch_kas_update') {
-    const rawJson = String(form.get('updates_json') || '[]');
-    let updates: BatchUpdateItem[] = [];
-    try {
-      const parsed = JSON.parse(rawJson);
-      if (Array.isArray(parsed)) {
-        updates = parsed.filter(
-          (item) =>
-            item &&
-            typeof item.student_id === 'string' &&
-            item.student_id.trim().length > 0 &&
-            Number(item.week_number) >= 1 &&
-            typeof item.is_paid === 'boolean'
+    // 1. Konfigurasi Nominal & Siklus
+    if (action === 'save_kas_config') {
+      const parsedNom = Number(String(form.get('default_nominal') || defaultNominal).replace(/\D/g, ''));
+      const nextCycle = String(form.get('cycle_label') || cycleLabel).trim() || 'Mingguan';
+      if (parsedNom > 0) {
+        const { error } = await supabase.from('kas_config').upsert(
+          {
+            id: 1,
+            default_nominal: parsedNom,
+            cycle_label: nextCycle,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'id' }
         );
+        if (error) {
+          feedbackMsg = `Gagal menyimpan konfigurasi: ${error.message}`;
+          feedbackType = 'err';
+        } else {
+          defaultNominal = parsedNom;
+          cycleLabel = nextCycle;
+          feedbackMsg = `Pengaturan kas rutin diperbarui: Rp ${defaultNominal.toLocaleString('id-ID')} (${cycleLabel}).`;
+        }
       }
-    } catch {
-      updates = [];
     }
 
-    if (updates.length === 0) {
-      feedbackMsg = 'Tidak ada perubahan ceklis yang perlu disimpan.';
-      feedbackType = 'err';
-    } else {
-      const nowIso = new Date().toISOString();
-      const paymentRows = updates.map((u) => ({
-        student_id: u.student_id.trim(),
-        week_number: Number(u.week_number),
-        is_paid: Boolean(u.is_paid),
-        amount: u.is_paid ? defaultNominal : 0,
-        updated_at: nowIso,
-      }));
+    // 2. Kas Masuk Rutin (Pencarian Nama ATAU 2 Digit NIM Terakhir + Slider Jumlah Minggu)
+    if (action === 'add_kas_income') {
+      const selectedStudentId = String(form.get('selected_student_id') || '').trim();
+      const studentQuery = String(form.get('student_query') || '').trim();
+      const weeksCount = Math.min(16, Math.max(1, Number(form.get('weeks_count') || 1)));
+      const startWeek = Math.max(1, Number(form.get('start_week') || activeWeek));
+      const perWeekNominal =
+        Number(String(form.get('unit_nominal') || defaultNominal).replace(/\D/g, '')) || defaultNominal;
+      const totalAmount = perWeekNominal * weeksCount;
+      const customNote = String(form.get('description') || '').trim();
 
-      const { error: payErr } = await supabase
-        .from('kas_payments')
-        .upsert(paymentRows, { onConflict: 'student_id,week_number' });
+      const { data: roster } = await supabase
+        .from('profiles')
+        .select('id, nim, full_name, class_name, is_active')
+        .not('nim', 'is', null);
 
-      const newlyPaid = updates.filter((u) => u.is_paid);
-      if (!payErr && newlyPaid.length > 0) {
-        const uniqueIds = Array.from(new Set(newlyPaid.map((u) => u.student_id.trim())));
-        const { data: profList } = await supabase
-          .from('profiles')
-          .select('id, full_name, class_name')
-          .in('id', uniqueIds);
+      const allRoster: ProfileRow[] = roster || [];
+      let matched: ProfileRow | undefined;
 
-        const profMap = new Map<string, ProfileRow>();
-        (profList || []).forEach((p: ProfileRow) => profMap.set(String(p.id), p));
+      if (selectedStudentId) {
+        matched = allRoster.find((p) => String(p.id) === selectedStudentId);
+      }
+      if (!matched && /^\d{2}$/.test(studentQuery)) {
+        matched = allRoster.find((p) => String(p.nim || '').trim().endsWith(studentQuery));
+      }
+      if (!matched && studentQuery.length >= 2) {
+        const qLower = studentQuery.toLowerCase();
+        const nameMatches = allRoster.filter(
+          (p) =>
+            String(p.full_name || '').toLowerCase().includes(qLower) ||
+            String(p.nim || '').toLowerCase().includes(qLower)
+        );
+        if (nameMatches.length === 1) {
+          matched = nameMatches[0];
+        } else if (nameMatches.length > 1) {
+          feedbackMsg = `Ditemukan ${nameMatches.length} nama mirip "${studentQuery}". Klik langsung nama dari daftar saran.`;
+          feedbackType = 'err';
+        }
+      }
 
+      if (!matched) {
+        if (!feedbackMsg) {
+          feedbackMsg = `Mahasiswa "${studentQuery}" tidak ditemukan. Ketik nama atau 2 digit NIM terakhir.`;
+          feedbackType = 'err';
+        }
+      } else {
+        const nowIso = new Date().toISOString();
         const txDate = nowIso.slice(0, 10);
-        const txRows = newlyPaid.map((u) => {
-          const p = profMap.get(u.student_id.trim());
-          return {
+        const endWeek = startWeek + weeksCount - 1;
+        const weekRangeLabel =
+          weeksCount === 1
+            ? `Minggu ke-${startWeek}`
+            : `Minggu ke-${startWeek} s.d. ${endWeek} (${weeksCount} minggu)`;
+        const desc = customNote || `Kas Rutin ${weekRangeLabel} - ${matched.full_name}`;
+
+        const paymentRows = Array.from({ length: weeksCount }, (_, idx) => ({
+          student_id: String(matched!.id),
+          week_number: startWeek + idx,
+          is_paid: true,
+          amount: perWeekNominal,
+          updated_at: nowIso,
+        }));
+
+        const { error: payErr } = await supabase
+          .from('kas_payments')
+          .upsert(paymentRows, { onConflict: 'student_id,week_number' });
+
+        const { error: txErr } = await supabase.from('kas_transactions').insert({
+          tx_type: 'income',
+          student_id: matched.id,
+          week_number: startWeek,
+          amount: totalAmount,
+          category: 'Kas Rutin',
+          description: desc,
+          tx_date: txDate,
+          recorded_by: profile.id || null,
+          class_name: matched.class_name || profile.class_name || null,
+        });
+
+        if (payErr || txErr) {
+          feedbackMsg = `Gagal mencatat kas: ${(payErr || txErr)?.message}`;
+          feedbackType = 'err';
+        } else {
+          feedbackMsg = `Kas masuk Rp ${totalAmount.toLocaleString('id-ID')} (${weekRangeLabel}) tercatat untuk ${matched.full_name} (${matched.nim}).`;
+        }
+      }
+    }
+
+    // 3. Toggle Status Tunggal per Baris
+    if (action === 'toggle_status') {
+      const studentId = String(form.get('student_id') || '').trim();
+      const weekNum = Math.max(1, Number(form.get('week_number') || activeWeek));
+      const nextPaid = String(form.get('next_paid') || 'true') === 'true';
+
+      if (studentId) {
+        const { error } = await supabase.from('kas_payments').upsert(
+          {
+            student_id: studentId,
+            week_number: weekNum,
+            is_paid: nextPaid,
+            amount: nextPaid ? defaultNominal : 0,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'student_id,week_number' }
+        );
+
+        if (nextPaid && !error) {
+          const { data: prof } = await supabase
+            .from('profiles')
+            .select('full_name, class_name')
+            .eq('id', studentId)
+            .maybeSingle();
+
+          await supabase.from('kas_transactions').insert({
             tx_type: 'income',
-            student_id: u.student_id.trim(),
-            week_number: Number(u.week_number),
+            student_id: studentId,
+            week_number: weekNum,
             amount: defaultNominal,
             category: 'Kas Rutin',
-            description: `Batch Minggu ke-${u.week_number}${p?.full_name ? ` - ${p.full_name}` : ''}`,
-            tx_date: txDate,
-            recorded_by: currentUser?.id || null,
-            class_name: p?.class_name || currentUser?.class_name || null,
-          };
-        });
+            description: `Pembayaran Minggu ke-${weekNum}${prof?.full_name ? ` - ${prof.full_name}` : ''}`,
+            tx_date: new Date().toISOString().slice(0, 10),
+            recorded_by: profile.id || null,
+            class_name: prof?.class_name || profile.class_name || null,
+          });
+        }
 
-        await supabase.from('kas_transactions').insert(txRows);
+        if (error) {
+          feedbackMsg = `Gagal memperbarui status: ${error.message}`;
+          feedbackType = 'err';
+        } else {
+          feedbackMsg = `Status Minggu ke-${weekNum} diperbarui (${nextPaid ? 'Lunas' : 'Belum Bayar'}).`;
+        }
+      }
+    }
+
+    // 4. Simpan Batch Mode Edit Ceklis Mingguan
+    if (action === 'batch_kas_update') {
+      const rawJson = String(form.get('updates_json') || '[]');
+      let updates: BatchUpdateItem[] = [];
+      try {
+        const parsed = JSON.parse(rawJson);
+        if (Array.isArray(parsed)) {
+          updates = parsed.filter(
+            (item) =>
+              item &&
+              typeof item.student_id === 'string' &&
+              item.student_id.trim().length > 0 &&
+              Number(item.week_number) >= 1 &&
+              typeof item.is_paid === 'boolean'
+          );
+        }
+      } catch {
+        updates = [];
       }
 
-      if (payErr) {
-        feedbackMsg = `Gagal menyimpan batch kas: ${payErr.message}`;
+      if (updates.length === 0) {
+        feedbackMsg = 'Tidak ada perubahan ceklis yang perlu disimpan.';
         feedbackType = 'err';
       } else {
-        feedbackMsg = `${updates.length} perubahan ceklis tersimpan (nominal default Rp ${defaultNominal.toLocaleString('id-ID')}).`;
+        const nowIso = new Date().toISOString();
+        const paymentRows = updates.map((u) => ({
+          student_id: u.student_id.trim(),
+          week_number: Number(u.week_number),
+          is_paid: Boolean(u.is_paid),
+          amount: u.is_paid ? defaultNominal : 0,
+          updated_at: nowIso,
+        }));
+
+        const { error: payErr } = await supabase
+          .from('kas_payments')
+          .upsert(paymentRows, { onConflict: 'student_id,week_number' });
+
+        const newlyPaid = updates.filter((u) => u.is_paid);
+        if (!payErr && newlyPaid.length > 0) {
+          const uniqueIds = Array.from(new Set(newlyPaid.map((u) => u.student_id.trim())));
+          const { data: profList } = await supabase
+            .from('profiles')
+            .select('id, full_name, class_name')
+            .in('id', uniqueIds);
+
+          const profMap = new Map<string, ProfileRow>();
+          (profList || []).forEach((p: ProfileRow) => profMap.set(String(p.id), p));
+
+          const txDate = nowIso.slice(0, 10);
+          const txRows = newlyPaid.map((u) => {
+            const p = profMap.get(u.student_id.trim());
+            return {
+              tx_type: 'income',
+              student_id: u.student_id.trim(),
+              week_number: Number(u.week_number),
+              amount: defaultNominal,
+              category: 'Kas Rutin',
+              description: `Batch Minggu ke-${u.week_number}${p?.full_name ? ` - ${p.full_name}` : ''}`,
+              tx_date: txDate,
+              recorded_by: profile.id || null,
+              class_name: p?.class_name || profile.class_name || null,
+            };
+          });
+
+          await supabase.from('kas_transactions').insert(txRows);
+        }
+
+        if (payErr) {
+          feedbackMsg = `Gagal menyimpan batch kas: ${payErr.message}`;
+          feedbackType = 'err';
+        } else {
+          feedbackMsg = `${updates.length} perubahan ceklis tersimpan (nominal default Rp ${defaultNominal.toLocaleString('id-ID')}).`;
+        }
       }
     }
   }
 }
 
-let profilesList: ProfileRow[] = [];
-let paymentRows: KasPaymentRow[] = [];
-let transactions: KasTxRow[] = [];
-
-if (supabase) {
-  const { data: pData } = await supabase
+const [{ data: pData }, { data: payData }, { data: txData }] = await Promise.all([
+  supabase
     .from('profiles')
     .select('id, row_no, nim, full_name, class_name, is_active')
-    .order('row_no', { ascending: true });
-  profilesList = pData || [];
-
-  const { data: payData } = await supabase
-    .from('kas_payments')
-    .select('student_id, week_number, is_paid, amount');
-  paymentRows = payData || [];
-
-  const { data: txData } = await supabase
+    .order('row_no', { ascending: true }),
+  supabase.from('kas_payments').select('student_id, week_number, is_paid, amount'),
+  supabase
     .from('kas_transactions')
     .select('id, tx_type, student_id, week_number, amount, category, description, tx_date, class_name, created_at')
     .order('created_at', { ascending: false })
-    .limit(50);
-  transactions = txData || [];
-}
+    .limit(50),
+]);
+
+const profilesList: ProfileRow[] = pData || [];
+const paymentRows: KasPaymentRow[] = payData || [];
+const transactions: KasTxRow[] = txData || [];
 
 const profileById = new Map<string, ProfileRow>();
 profilesList.forEach((p) => profileById.set(String(p.id), p));
@@ -409,9 +416,11 @@ const paidMapJson = JSON.stringify(Object.fromEntries(paidLookup));
         <button type="button" id="open-bph-info-btn" class="btn btn-secondary" title="Info Panel Kerja BPH">
           ⓘ Info Workspace
         </button>
-        <button type="button" id="toggle-nominal-config" class="btn btn-secondary">
-          ⚙ Atur Nominal &amp; Siklus
-        </button>
+        {isBendahara && (
+          <button type="button" id="toggle-nominal-config" class="btn btn-secondary">
+            ⚙ Atur Nominal &amp; Siklus
+          </button>
+        )}
       </div>
     </div>
 
@@ -445,88 +454,87 @@ const paidMapJson = JSON.stringify(Object.fromEntries(paidLookup));
     </div>
 
     <!-- Form Kas Masuk Rutin: Pencarian Nama / 2 Digit NIM + Slider Jumlah Minggu -->
-    <div class="card" style="margin-bottom:1.5rem; padding:1rem;">
-      <h2 style="margin:0 0 0.75rem 0; font-size:1.15rem;">Catat Kas Masuk (Mode Kas Rutin)</h2>
-      <form method="POST" id="kas-income-form" style="display:grid; gap:0.9rem;">
-        <input type="hidden" name="action" value="add_kas_income" />
-        <input type="hidden" name="selected_student_id" id="selected_student_id" value="" />
-        <input type="hidden" name="unit_nominal" id="unit_nominal" value={defaultNominal} />
-        <input type="hidden" name="start_week" value={activeWeek} />
+    {isBendahara && (
+      <div class="card" style="margin-bottom:1.5rem; padding:1rem;">
+        <h2 style="margin:0 0 0.75rem 0; font-size:1.15rem;">Catat Kas Masuk (Mode Kas Rutin)</h2>
+        <form method="POST" id="kas-income-form" style="display:grid; gap:0.9rem;">
+          <input type="hidden" name="action" value="add_kas_income" />
+          <input type="hidden" name="selected_student_id" id="selected_student_id" value="" />
+          <input type="hidden" name="unit_nominal" id="unit_nominal" value={defaultNominal} />
+          <input type="hidden" name="start_week" value={activeWeek} />
 
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem; align-items:start;">
-          <!-- Input Pencarian Nama ATAU 2 Digit NIM Belakang -->
-          <div style="position:relative;">
-            <label for="student_query">Nama Mahasiswa atau 2 Digit NIM Belakang</label>
-            <input
-              id="student_query"
-              name="student_query"
-              type="text"
-              autocomplete="off"
-              placeholder="Ketik nama (mis. Wardah) atau 2 digit NIM (mis. 07)"
-              required
-            />
-            <small id="student_match_badge" style="display:block; margin-top:0.25rem; color:#15803D; font-weight:700;"></small>
-            <div
-              id="student_suggestions"
-              style="display:none; position:absolute; left:0; right:0; top:100%; z-index:40; background:#fff; border:1.5px solid #0B1220; border-radius:0.65rem; max-height:210px; overflow-y:auto; box-shadow:0 8px 20px rgba(0,0,0,0.12);"
-            ></div>
-          </div>
-
-          <!-- Slider Input Jumlah Minggu yang Dibayar -->
-          <div>
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <label for="weeks_count_slider" style="margin:0;">Jumlah Minggu Dibayar</label>
-              <span
-                id="weeks_count_label"
-                style="font-size:0.85rem; font-weight:800; padding:0.15rem 0.55rem; border-radius:999px; background:#E0F2FE; border:1px solid #0284C7;"
-              >
-                1 Minggu (M{activeWeek})
-              </span>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem; align-items:start;">
+            <div style="position:relative;">
+              <label for="student_query">Nama Mahasiswa atau 2 Digit NIM Belakang</label>
+              <input
+                id="student_query"
+                name="student_query"
+                type="text"
+                autocomplete="off"
+                placeholder="Ketik nama (mis. Wardah) atau 2 digit NIM (mis. 07)"
+                required
+              />
+              <small id="student_match_badge" style="display:block; margin-top:0.25rem; color:#15803D; font-weight:700;"></small>
+              <div
+                id="student_suggestions"
+                style="display:none; position:absolute; left:0; right:0; top:100%; z-index:40; background:#fff; border:1.5px solid #0B1220; border-radius:0.65rem; max-height:210px; overflow-y:auto; box-shadow:0 8px 20px rgba(0,0,0,0.12);"
+              ></div>
             </div>
-            <input
-              id="weeks_count_slider"
-              name="weeks_count"
-              type="range"
-              min="1"
-              max="16"
-              step="1"
-              value="1"
-              style="width:100%; margin:0.55rem 0 0.2rem 0; cursor:pointer;"
-            />
-            <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted);">
-              <span>1 mgg</span>
-              <span>4 mgg</span>
-              <span>8 mgg</span>
-              <span>12 mgg</span>
-              <span>16 mgg</span>
+
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <label for="weeks_count_slider" style="margin:0;">Jumlah Minggu Dibayar</label>
+                <span
+                  id="weeks_count_label"
+                  style="font-size:0.85rem; font-weight:800; padding:0.15rem 0.55rem; border-radius:999px; background:#E0F2FE; border:1px solid #0284C7;"
+                >
+                  1 Minggu (M{activeWeek})
+                </span>
+              </div>
+              <input
+                id="weeks_count_slider"
+                name="weeks_count"
+                type="range"
+                min="1"
+                max="16"
+                step="1"
+                value="1"
+                style="width:100%; margin:0.55rem 0 0.2rem 0; cursor:pointer;"
+              />
+              <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted);">
+                <span>1 mgg</span>
+                <span>4 mgg</span>
+                <span>8 mgg</span>
+                <span>12 mgg</span>
+                <span>16 mgg</span>
+              </div>
+            </div>
+
+            <div>
+              <label for="kas_total_preview">Total Kas Masuk Otomatis</label>
+              <input
+                id="kas_total_preview"
+                type="text"
+                readonly
+                value={`Rp ${defaultNominal.toLocaleString('id-ID')}`}
+                style="font-weight:800; background:#F8FAFC;"
+              />
+              <small style="color:var(--muted);">
+                Rp {defaultNominal.toLocaleString('id-ID')} × jumlah minggu slider
+              </small>
             </div>
           </div>
 
-          <!-- Total Otomatis Berdasarkan Slider -->
-          <div>
-            <label for="kas_total_preview">Total Kas Masuk Otomatis</label>
-            <input
-              id="kas_total_preview"
-              type="text"
-              readonly
-              value={`Rp ${defaultNominal.toLocaleString('id-ID')}`}
-              style="font-weight:800; background:#F8FAFC;"
-            />
-            <small style="color:var(--muted);">
-              Rp {defaultNominal.toLocaleString('id-ID')} × jumlah minggu slider
-            </small>
+          <div style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:flex-end;">
+            <div style="flex:1; min-width:220px;">
+              <label for="kas_desc">Keterangan (Opsional)</label>
+              <input id="kas_desc" name="description" type="text" placeholder={`Otomatis: Kas Rutin Minggu ke-${activeWeek}`} />
+            </div>
+            <button type="submit" class="btn btn-primary">Simpan Kas Masuk</button>
           </div>
-        </div>
-
-        <div style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:flex-end;">
-          <div style="flex:1; min-width:220px;">
-            <label for="kas_desc">Keterangan (Opsional)</label>
-            <input id="kas_desc" name="description" type="text" placeholder={`Otomatis: Kas Rutin Minggu ke-${activeWeek}`} />
-          </div>
-          <button type="submit" class="btn btn-primary">Simpan Kas Masuk</button>
-        </div>
-      </form>
-    </div>
+        </form>
+      </div>
+    )}
 
     <!-- Checklist Pembayaran & Mode Edit Ceklis Mingguan -->
     <div class="card" style="margin-bottom:1.5rem; padding:1rem;">
@@ -538,9 +546,11 @@ const paidMapJson = JSON.stringify(Object.fromEntries(paidLookup));
           </small>
         </div>
         <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-          <button type="button" id="bk-toggle-mode" class="btn btn-secondary" style="font-weight:800;">
-            ✎ Mode Edit Ceklis Mingguan
-          </button>
+          {isBendahara && (
+            <button type="button" id="bk-toggle-mode" class="btn btn-secondary" style="font-weight:800;">
+              ✎ Mode Edit Ceklis Mingguan
+            </button>
+          )}
           <label for="week_pick" style="margin:0;">Minggu:</label>
           <select
             id="week_pick"
@@ -556,7 +566,6 @@ const paidMapJson = JSON.stringify(Object.fromEntries(paidLookup));
         </div>
       </div>
 
-      <!-- Toolbar Mode Edit Ceklis Mingguan: Pilih Mahasiswa / Semua + Ketik Jumlah Minggu -->
       <div
         id="bk-toolbar"
         style="display:none; margin-bottom:0.9rem; padding:0.85rem 1rem; border-radius:0.9rem; border:1.5px solid #0B1220; background:#F8FAFC; flex-direction:column; gap:0.75rem;"
@@ -646,15 +655,19 @@ const paidMapJson = JSON.stringify(Object.fromEntries(paidLookup));
                     <td style="padding:0.5rem;">{st.full_name || '-'}</td>
                     <td style="padding:0.5rem; text-align:center;">{missed} mgg</td>
                     <td style="padding:0.5rem; text-align:center;">
-                      <form method="POST" class="bk-orig-form" style="display:inline; margin:0;">
-                        <input type="hidden" name="action" value="toggle_status" />
-                        <input type="hidden" name="student_id" value={sid} />
-                        <input type="hidden" name="week_number" value={activeWeek} />
-                        <input type="hidden" name="next_paid" value={paid ? 'false' : 'true'} />
-                        <button type="submit" class="btn">
-                          {paid ? '✔ Lunas' : '✖ Belum'}
-                        </button>
-                      </form>
+                      {isBendahara ? (
+                        <form method="POST" class="bk-orig-form" style="display:inline; margin:0;">
+                          <input type="hidden" name="action" value="toggle_status" />
+                          <input type="hidden" name="student_id" value={sid} />
+                          <input type="hidden" name="week_number" value={activeWeek} />
+                          <input type="hidden" name="next_paid" value={paid ? 'false' : 'true'} />
+                          <button type="submit" class="btn">
+                            {paid ? '✔ Lunas' : '✖ Belum'}
+                          </button>
+                        </form>
+                      ) : (
+                        <span>{paid ? '✔ Lunas' : '✖ Belum'}</span>
+                      )}
                       <div class="bk-edit-wrap" style="display:none; flex-wrap:wrap; gap:4px; justify-content:center;"></div>
                     </td>
                   </tr>
