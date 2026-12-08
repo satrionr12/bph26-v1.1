@@ -472,7 +472,7 @@ const _resolvedRoleTitle = _specificBphRoles.length > 0
             {recentMenfess.map((m: any) => (
               <div style="padding:1rem;border-radius:1rem;border:1.5px solid #0B1220;background:#F8FAFC;display:flex;flex-direction:column;justify-content:space-between;gap:0.75rem;">
                 <div>
-                  <span class="pill-badge-lime" style="font-size:10px;">To: {m.recipient || "Angkatan"}</span>
+                  <div style="display:flex;flex-wrap:wrap;gap:0.35rem;"><span class="pill-badge-yellow" style="font-size:10px;">From: {m.sender || "Anonim"}</span><span class="pill-badge-lime" style="font-size:10px;">To: {m.recipient || "Angkatan"}</span></div>
                   <p style="margin:0.55rem 0 0;font-size:13px;color:#0B1220;white-space:pre-line;">{m.message}</p>
                   {m.image_url && (
                     <img
