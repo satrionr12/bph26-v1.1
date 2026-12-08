@@ -166,7 +166,7 @@ const balance = totalIncome - totalExpense;
 const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) => Number(w.week_number || 1)));
 ---
 
-<BaseLayout title="Kas Kelas & Transparansi Keuangan" profile={profile}><div id=bph-m style=display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.5);align-items:center;justify-content:center><div class=card style=max-width:420px;background:#fff;padding:1.2rem><h3>Panel Kerja Bendahara</h3><p>Panel kerja di bawah ini disesuaikan berdasarkan ranah tugasmu.</p><button type=button id=bph-ok class="btn btn-primary">Mengerti</button></div></div>
+<BaseLayout title="Kas Kelas & Transparansi Keuangan" profile={profile}><div id="bph-m" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.5);align-items:center;justify-content:center"><div class="card" style="max-width:420px;background:#fff;padding:1.2rem"><h3>Panel Kerja Bendahara</h3><p>Panel kerja di bawah ini disesuaikan berdasarkan ranah tugasmu.</p><button type="button" id="bph-ok" class="btn btn-primary">Mengerti</button></div></div>
   <div style="max-width:74rem;margin:0 auto 1.25rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;padding:1rem 1.25rem;background:#FFFFFF;border:2px solid #0B1220;border-radius:1.25rem;box-shadow:0 4px 0 #0B1220;">
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
       <span class="pill-badge-lime">
@@ -271,7 +271,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
               style="margin-top:0.4rem;padding:0.5rem 0.75rem;border-radius:0.65rem;background:#F8FAFC;border:1.5px solid #CBD5E1;font-size:12.5px;font-weight:700;color:#475569;"
             >
               Nama mahasiswa akan tertampil di sini
-            </div><input id=sname placeholder="Atau ketik nama mahasiswa..." style=margin-top:.5rem /><div id=sdrop style=background:#fff;border:1px solid #0B1220;display:none></div>
+            </div><input id="sname" placeholder="Atau ketik nama mahasiswa..." style="margin-top:.5rem" /><div id="sdrop" style="background:#fff;border:1px solid #0B1220;display:none"></div>
           </div>
 
           <div id="rutin_cfg_wrap" style="display:flex;flex-direction:column;gap:0.45rem;"><div style="display:flex;justify-content:flex-end;"><button type="button" id="toggle_rutin_cfg" style="background:none;border:1px solid #CBD5E1;border-radius:0.5rem;padding:0.25rem 0.6rem;font-size:11.5px;font-weight:700;color:#475569;cursor:pointer;">⚙ Atur Nominal &amp; Siklus</button></div><div id="rutin_config_box" style="display:none;padding:0.65rem 0.8rem;border-radius:0.75rem;background:#F8FAFC;border:1.5px dashed #94A3B8;grid-template-columns:1fr 1fr;gap:0.6rem;">
@@ -303,7 +303,7 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
               </div>
               <div>
                 <label for="weeks_count">Jml Siklus</label>
-                <span id=wbadge class="badge badge-cyan">1 Minggu</span><input id=weeks_count name=weeks_count type=range min=1 max=16 value=1 />
+                <span id="wbadge" class="badge badge-cyan">1 Minggu</span><input id="weeks_count" name="weeks_count" type="range" min="1" max="16" value="1" />
               </div>
             </div>
           </div>
