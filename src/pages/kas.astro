@@ -191,9 +191,10 @@ const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) 
 <BaseLayout title="Kas Kelas & Transparansi Keuangan" profile={profile}><div id="bph-m" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.5);align-items:center;justify-content:center;padding:1rem"><div class="card" style="max-width:460px;background:#fff;padding:1.25rem;border:2px solid #0B1220;border-radius:1rem"><h3 style="margin:0 0 .5rem">Halo, {profile?.full_name || "Bendahara"}!</h3><p style="margin:0 0 .75rem;font-size:.9rem;line-height:1.5">Workspace di bawah ini disesuaikan berdasarkan hak akses tiap akun yang terdata sebagai BPH kelas atau angkatan. Hubungi ketua angkatan bila sewaktu waktu menemukan bug atau error pada workspacemu^^</p><ul style="margin:0 0 .9rem;padding-left:1.1rem;font-size:.82rem;color:#334155;line-height:1.45"><li><strong>Pencarian Nama:</strong> Ketik nama mahasiswa di bawah kolom 2 digit NIM jika tidak hafal NIM.</li><li><strong>Slider Minggu:</strong> Geser jumlah minggu (1–16) pada Kas Rutin untuk menghitung nominal otomatis.</li><li><strong>Mode Edit Ceklis:</strong> Klik tombol Mode Edit untuk mencentang banyak mahasiswa & minggu sekaligus.</li></ul><button type="button" id="bph-ok" class="btn btn-primary">Mengerti</button></div></div>
   <div style="max-width:74rem;margin:0 auto 1.25rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;padding:1rem 1.25rem;background:#FFFFFF;border:2px solid #0B1220;border-radius:1.25rem;box-shadow:0 4px 0 #0B1220;">
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
-      <span class="pill-badge-lime">
-        {activeClassScope === "ALL" ? "SEMUA ANGKATAN (38 MAHASISWA)" : `KHUSUS KELAS ${activeClassScope} (${students.length} MAHASISWA)`}
-      </span>
+      <div style="display:inline-flex;align-items:flex-start;gap:.45rem;flex-wrap:wrap;">
+        <span style="font-weight:900;font-size:1rem;color:#0B1220;letter-spacing:-0.01em;line-height:1.2;">{activeClassScope === "ALL" ? "Manajemen Kas Semua Angkatan" : `Manajemen Kas Kelas ${activeClassScope}`}</span>
+        <span style="padding:.14rem .55rem;font-size:11px;font-weight:800;color:#14532D;background:#ECFCCB;border:1.5px solid #0B1220;border-radius:9999px;line-height:1.2;margin-top:-0.15rem;">{students.length} mahasiswa</span>
+      </div>
       <a href={`/api/export/kas?kelas=${activeClassScope}`} class="btn-mint" style="padding:0.42rem 1rem;font-size:12px;">
         Download Sheets (.csv) ↓
       </a>
