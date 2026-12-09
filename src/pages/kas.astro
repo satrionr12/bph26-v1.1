@@ -287,7 +287,7 @@ const compliancePct = totalTargetWeeks > 0 ? Math.round((totalPaidWeeks / totalT
 const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length > 0);
 ---
 
-<BaseLayout title="Kas Kelas & Transparansi Keuangan" profile={profile}><div id="bph-m" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.5);align-items:center;justify-content:center;padding:1rem"><div class="card" style="max-width:460px;background:#fff;padding:1.25rem;border:2px solid #0B1220;border-radius:1rem"><h3 style="margin:0 0 .5rem">Halo, {profile?.full_name || "Bendahara"}!</h3><p style="margin:0 0 .75rem;font-size:.9rem;line-height:1.5">Workspace di bawah ini disesuaikan berdasarkan hak akses tiap akun yang terdata sebagai BPH kelas atau angkatan. Hubungi ketua angkatan bila sewaktu waktu menemukan bug atau error pada workspacemu^^</p><ul style="margin:0 0 .9rem;padding-left:1.1rem;font-size:.82rem;color:#334155;line-height:1.45"><li><strong>Pencarian Nama:</strong> Ketik nama mahasiswa di bawah kolom 2 digit NIM jika tidak hafal NIM.</li><li><strong>Slider Minggu:</strong> Geser jumlah minggu (1–16) pada Kas Rutin untuk menghitung nominal otomatis.</li><li><strong>Mode Edit Ceklis:</strong> Klik tombol Mode Edit untuk mencentang banyak mahasiswa & minggu sekaligus.</li></ul><button type="button" id="bph-ok" class="btn btn-primary">Mengerti</button></div></div>
+<BaseLayout title="Kas Kelas & Transparansi Keuangan" profile={profile}>
   <div style="max-width:74rem;margin:0 auto 1.25rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;padding:1rem 1.25rem;background:#FFFFFF;border:2px solid #0B1220;border-radius:1.25rem;box-shadow:0 4px 0 #0B1220;">
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
       <div style="display:inline-flex;align-items:flex-start;gap:.45rem;flex-wrap:wrap;">
@@ -931,11 +931,11 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;margin-bottom:.75rem;">
           <div>
             <span style="display:inline-block;padding:.18rem .6rem;font-size:11px;font-weight:900;border-radius:999px;background:#DCFCE7;color:#14532D;border:1.5px solid #0B1220;margin-bottom:.35rem;">WORKSPACE BENDAHARA KELAS {activeClassScope}</span>
-            <h3 style="margin:0;font-size:1.12rem;font-weight:900;color:#0B1220;">Halo, Bendahara Kelas {activeClassScope}! Selamat Datang</h3>
+            <h3 style="margin:0;font-size:1.12rem;font-weight:900;color:#0B1220;">Halo, {profile?.full_name || "Bendahara"}!</h3>
           </div>
           <button type="button" id="tw-close-x" aria-label="Tutup Pop-up" style="background:#F1F5F9;border:1.5px solid #0B1220;border-radius:.6rem;padding:.2rem .55rem;font-size:14px;font-weight:900;cursor:pointer;">✕</button>
         </div>
-        <p style="margin:0 0 .75rem;font-size:12.5px;line-height:1.5;color:#334155;">Hak akses workspace ini dikonfigurasi khusus untuk pengurus BPH terdaftar. Apabila menemukan kendala atau bug pada sistem, segera laporkan ke Ketua Angkatan.</p>
+        <p style="margin:0 0 .75rem;font-size:12.5px;line-height:1.5;color:#334155;">Workspace di bawah ini disesuaikan berdasarkan hak akses tiap akun yang terdata sebagai BPH kelas atau angkatan. Hubungi ketua angkatan bila sewaktu waktu menemukan bug atau error pada workspacemu^^</p>
         <div style="background:#F8FAFC;border:1.5px solid #CBD5E1;border-radius:.85rem;padding:.8rem .95rem;margin-bottom:.95rem;">
           <div style="font-size:12px;font-weight:900;color:#0B1220;margin-bottom:.4rem;">Pembaruan Fitur Workspace Kas:</div>
           <ul style="margin:0;padding-left:1.1rem;font-size:12px;line-height:1.5;color:#1E293B;display:grid;gap:.3rem;">
@@ -947,7 +947,7 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
         </div>
         <label style="display:flex;align-items:center;gap:.45rem;font-size:12px;font-weight:700;color:#334155;margin-bottom:.85rem;cursor:pointer;user-select:none;">
           <input type="checkbox" id="tw-dont-show" style="width:15px;height:15px;accent-color:#0B1220;cursor:pointer;" />
-          <span>Jangan tampilkan lagi di perangkat ini</span>
+          <span>Jangan tampilkan lagi</span>
         </label>
         <div style="display:flex;gap:.5rem;justify-content:flex-end;">
           <button type="button" id="tw-btn-tutup" class="btn btn-secondary" style="padding:.45rem .95rem;font-size:12.5px;font-weight:800;border:1.5px solid #0B1220;border-radius:999px;background:#FFFFFF;color:#0B1220;cursor:pointer;">Tutup</button>
