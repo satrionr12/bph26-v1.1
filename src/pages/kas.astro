@@ -650,10 +650,10 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
     <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F8FAFC;"><small style="color:#475569;font-weight:700;">Pemasukan Semester</small><div style="font-size:1.25rem;font-weight:900;color:#059669;">Rp {totalIncome.toLocaleString("id-ID")}</div></div>
     <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F8FAFC;"><small style="color:#475569;font-weight:700;">Pengeluaran Semester</small><div style="font-size:1.25rem;font-weight:900;color:#DC2626;">Rp {totalExpense.toLocaleString("id-ID")}</div></div>
     <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F8FAFC;"><small style="color:#475569;font-weight:700;">Saldo Akhir (Carry-Over)</small><div style="font-size:1.25rem;font-weight:900;color:#0284C7;">Rp {balance.toLocaleString("id-ID")}</div></div>
-    <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F0FDF4;"><small style="color:#166534;font-weight:700;">Kepatuhan Kas Rutin</small><div style="font-size:1.25rem;font-weight:900;color:#14532D;">{compliancePct}% ({totalPaidWeeks}/{totalTargetWeeks} mgg)</div></div>
+    <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F0FDF4;"><small style="color:#166534;font-weight:700;">Ketepatan Bayar Kas Rutin</small><div style="font-size:1.25rem;font-weight:900;color:#14532D;">{compliancePct}% ({totalPaidWeeks}/{totalTargetWeeks} mgg)</div></div>
   </div>
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.75rem;">
-    <strong style="font-size:.92rem;color:#0B1220;">Audit Kepatuhan &amp; Tunggakan Mahasiswa ({students.length} Mahasiswa)</strong>
+    <strong style="font-size:.92rem;color:#0B1220;">Audit Ketepatan Bayar &amp; Tunggakan Mahasiswa ({students.length} Mahasiswa)</strong>
     <div style="display:flex;gap:.35rem;flex-wrap:wrap;">
       <button type="button" class="btn btn-secondary rkp-flt" data-flt="all" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #0B1220;border-radius:999px;background:#0B1220;color:#fff;">Semua ({students.length})</button>
       <button type="button" class="btn btn-secondary rkp-flt" data-flt="paid" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #0B1220;border-radius:999px;">Lunas {targetWeeks} Minggu ({students.length - studentsWithArrears.length})</button>
