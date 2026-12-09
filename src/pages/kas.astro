@@ -122,6 +122,26 @@ if (Astro.request.method === 'POST' && canManageKas) {
       await supabase.from("kas_transactions").update({ deleted_at: null }).eq("id", txId);
       return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}`);
     }
+  } else if (action === "lunasi_sisa_semester") {
+    const studentId = String(form.get("student_id") ?? "").trim();
+    const unpaidWeeks = String(form.get("unpaid_weeks") ?? "").split(",").map(x => Number(x.trim())).filter(n => n >= 1 && n <= 16);
+    const perWeek = Math.max(500, Number(form.get("per_week") ?? 5000));
+    if (studentId && unpaidWeeks.length > 0) {
+      const nowIso = new Date().toISOString();
+      const today = nowIso.slice(0, 10);
+      for (const wk of unpaidWeeks) {
+        await supabase.from("kas_weekly_records").upsert({ student_id: studentId, week_number: wk, amount: perWeek, is_paid: true, paid_at: nowIso, recorded_by: profile.id }, { onConflict: "student_id,week_number" });
+      }
+      const totalPaid = unpaidWeeks.length * perWeek;
+      await supabase.from("kas_transactions").insert({ tx_type: "income", student_id: studentId, amount: totalPaid, category: "Pelunasan Rekap Akhir Semester", description: `Pelunasan ${unpaidWeeks.length} minggu (M${unpaidWeeks.join(", M")})`, tx_date: today, recorded_by: profile.id });
+      return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}#rekap-semester`);
+    }
+  } else if (action === "tutup_buku_semester") {
+    const semLabel = String(form.get("semester_label") ?? "Semester 1").trim();
+    const carryAmt = Number(form.get("carry_amount") ?? 0);
+    const today = new Date().toISOString().slice(0, 10);
+    await supabase.from("kas_transactions").insert({ tx_type: "income", amount: Math.max(0, carryAmt), category: `Saldo Awal Pindahan (${semLabel})`, description: `Tutup buku ${semLabel} - Carry-over saldo bersih Rp ${carryAmt.toLocaleString("id-ID")}`, tx_date: today, recorded_by: profile.id });
+    return Astro.redirect(`/kas?week=1&kelas=${activeClassScope}#rekap-semester`);
   } else if (action === "purge_tx") {
     const txId = String(form.get("tx_id") ?? "").trim();
     if (txId) {
@@ -186,6 +206,16 @@ const totalExpense = txRows.filter((t: any) => t.tx_type === "expense").reduce((
 const balance = totalIncome - totalExpense;
 
 const maxRecordedWeek = Math.max(activeWeek, ...(weeklyRows ?? []).map((w: any) => Number(w.week_number || 1)));
+const semesterWeeks = Array.from({ length: 16 }, (_, i) => i + 1);
+const studentAuditList = students.map((st: any) => {
+  const paidSet = new Set((weeklyRows ?? []).filter((w: any) => String(w.student_id) === String(st.id) && w.is_paid).map((w: any) => Number(w.week_number)));
+  const unpaid = semesterWeeks.filter((w) => !paidSet.has(w));
+  return { id: st.id, row_no: st.row_no, nim: st.nim, full_name: st.full_name, class_name: st.class_name, paidCount: 16 - unpaid.length, unpaid, arrearsAmount: unpaid.length * 5000 };
+});
+const totalTargetWeeks = students.length * 16;
+const totalPaidWeeks = studentAuditList.reduce((acc: number, x: any) => acc + x.paidCount, 0);
+const compliancePct = totalTargetWeeks > 0 ? Math.round((totalPaidWeeks / totalTargetWeeks) * 100) : 0;
+const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length > 0);
 ---
 
 <BaseLayout title="Kas Kelas & Transparansi Keuangan" profile={profile}><div id="bph-m" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.5);align-items:center;justify-content:center;padding:1rem"><div class="card" style="max-width:460px;background:#fff;padding:1.25rem;border:2px solid #0B1220;border-radius:1rem"><h3 style="margin:0 0 .5rem">Halo, {profile?.full_name || "Bendahara"}!</h3><p style="margin:0 0 .75rem;font-size:.9rem;line-height:1.5">Workspace di bawah ini disesuaikan berdasarkan hak akses tiap akun yang terdata sebagai BPH kelas atau angkatan. Hubungi ketua angkatan bila sewaktu waktu menemukan bug atau error pada workspacemu^^</p><ul style="margin:0 0 .9rem;padding-left:1.1rem;font-size:.82rem;color:#334155;line-height:1.45"><li><strong>Pencarian Nama:</strong> Ketik nama mahasiswa di bawah kolom 2 digit NIM jika tidak hafal NIM.</li><li><strong>Slider Minggu:</strong> Geser jumlah minggu (1–16) pada Kas Rutin untuk menghitung nominal otomatis.</li><li><strong>Mode Edit Ceklis:</strong> Klik tombol Mode Edit untuk mencentang banyak mahasiswa & minggu sekaligus.</li></ul><button type="button" id="bph-ok" class="btn btn-primary">Mengerti</button></div></div>
@@ -600,4 +630,67 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
 </script>
 
 <style>.kas-table-scroll,.table-responsive,.kas-ledger-scroll,.ledger-scroll{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:auto!important;overflow-y:hidden!important;-webkit-overflow-scrolling:touch!important;touch-action:pan-x pan-y!important}.kas-table-scroll table,.table-responsive table,.kas-ledger-scroll table,.ledger-scroll table{width:max-content!important;min-width:100%!important}.card,.grid>div,.flex>div{min-width:0}@media (max-width:640px){.kas-table-scroll th,.kas-table-scroll td,.table-responsive th,.table-responsive td,.kas-ledger-scroll th,.kas-ledger-scroll td,.ledger-scroll th,.ledger-scroll td{padding:.5rem .45rem!important;font-size:12px;white-space:nowrap}}</style>
+<section id="rekap-semester" class="card" style="margin-top:1.75rem;border:2px solid #0B1220;border-radius:1.25rem;padding:1.25rem;background:#FFFFFF;">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;margin-bottom:1rem;padding-bottom:.85rem;border-bottom:1.5px solid #E2E8F0;">
+    <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+      <h2 style="margin:0;font-size:1.15rem;font-weight:900;color:#0B1220;">Rekap Kas Akhir Semester &amp; Tutup Buku</h2>
+      <span style="padding:.18rem .6rem;font-size:11px;font-weight:800;border-radius:9999px;background:#DCFCE7;color:#14532D;border:1.5px solid #0B1220;">AKTIF BERJALAN (16 MINGGU)</span>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;">
+      <select id="rekap-sem-sel" style="padding:.38rem .7rem;font-size:12px;font-weight:700;border:1.5px solid #0B1220;border-radius:.65rem;background:#F8FAFC;">
+        <option value="Semester 1 (Ganjil 2026)">Semester 1 · Ganjil 2026</option>
+        <option value="Semester 2 (Genap 2027)">Semester 2 · Genap 2027</option>
+      </select>
+      <button type="button" id="btn-export-lpj" class="btn-mint" style="padding:.4rem .85rem;font-size:12px;">Unduh Rekap LPJ (.csv)</button>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.85rem;margin-bottom:1.15rem;">
+    <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F8FAFC;"><small style="color:#475569;font-weight:700;">Pemasukan Semester</small><div style="font-size:1.25rem;font-weight:900;color:#059669;">Rp {totalIncome.toLocaleString("id-ID")}</div></div>
+    <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F8FAFC;"><small style="color:#475569;font-weight:700;">Pengeluaran Semester</small><div style="font-size:1.25rem;font-weight:900;color:#DC2626;">Rp {totalExpense.toLocaleString("id-ID")}</div></div>
+    <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F8FAFC;"><small style="color:#475569;font-weight:700;">Saldo Akhir (Carry-Over)</small><div style="font-size:1.25rem;font-weight:900;color:#0284C7;">Rp {balance.toLocaleString("id-ID")}</div></div>
+    <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F0FDF4;"><small style="color:#166534;font-weight:700;">Kepatuhan Kas Rutin</small><div style="font-size:1.25rem;font-weight:900;color:#14532D;">{compliancePct}% ({totalPaidWeeks}/{totalTargetWeeks} mgg)</div></div>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.75rem;">
+    <strong style="font-size:.92rem;color:#0B1220;">Audit Kepatuhan &amp; Tunggakan Mahasiswa ({students.length} Mahasiswa)</strong>
+    <div style="display:flex;gap:.35rem;flex-wrap:wrap;">
+      <button type="button" class="btn btn-secondary rkp-flt" data-flt="all" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #0B1220;border-radius:999px;background:#0B1220;color:#fff;">Semua ({students.length})</button>
+      <button type="button" class="btn btn-secondary rkp-flt" data-flt="paid" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #0B1220;border-radius:999px;">Lunas 16 Minggu ({students.length - studentsWithArrears.length})</button>
+      <button type="button" class="btn btn-secondary rkp-flt" data-flt="arrears" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #BE123C;color:#BE123C;border-radius:999px;">Ada Tunggakan ({studentsWithArrears.length})</button>
+    </div>
+  </div>
+  <div style="max-height:310px;overflow:auto;border:1.5px solid #CBD5E1;border-radius:.85rem;">
+    <table style="width:100%;border-collapse:collapse;font-size:12px;">
+      <thead style="background:#F8FAFC;position:sticky;top:0;"><tr><th style="text-align:left;padding:.55rem .7rem;">NIM · Nama</th><th style="text-align:left;padding:.55rem .7rem;">Progres</th><th style="text-align:left;padding:.55rem .7rem;">Rincian Tunggakan</th><th style="text-align:right;padding:.55rem .7rem;">Aksi</th></tr></thead>
+      <tbody>
+        {studentAuditList.map((st: any) => (
+          <tr class="rkp-row" data-status={st.unpaid.length === 0 ? "paid" : "arrears"} style="border-top:1px solid #E2E8F0;">
+            <td style="padding:.5rem .7rem;font-weight:700;">{st.nim} · {st.full_name}</td>
+            <td style="padding:.5rem .7rem;">{st.paidCount}/16 mgg</td>
+            <td style="padding:.5rem .7rem;">{st.unpaid.length === 0 ? <span style="color:#15803D;font-weight:800;">Lunas Penuh</span> : <span style="color:#BE123C;font-weight:700;">Kurang {st.unpaid.length} mgg (M{st.unpaid.join(", M")}) · Rp {st.arrearsAmount.toLocaleString("id-ID")}</span>}</td>
+            <td style="padding:.5rem .7rem;text-align:right;">
+              {canManageKas && st.unpaid.length > 0 && (
+                <form method="POST" style="display:inline;">
+                  <input type="hidden" name="action" value="lunasi_sisa_semester" />
+                  <input type="hidden" name="student_id" value={st.id} />
+                  <input type="hidden" name="unpaid_weeks" value={st.unpaid.join(",")} />
+                  <button type="submit" class="btn btn-primary" style="padding:.24rem .6rem;font-size:11px;border-radius:999px;">Lunasi Sisa</button>
+                </form>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  {canManageKas && (
+    <form method="POST" onsubmit="return confirm('Tutup buku semester ini dan catat saldo bersih sebagai Saldo Awal Pindahan semester berikutnya?')" style="margin-top:1rem;padding:.85rem;border:1.5px dashed #0B1220;border-radius:.85rem;background:#FFFBEB;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;">
+      <input type="hidden" name="action" value="tutup_buku_semester" />
+      <input type="hidden" id="tb-sem-val" name="semester_label" value="Semester 1 (Ganjil 2026)" />
+      <input type="hidden" name="carry_amount" value={balance} />
+      <div style="font-size:12px;color:#78350F;"><strong>Tutup Buku Semester:</strong> Transfer saldo bersih <strong>Rp {balance.toLocaleString("id-ID")}</strong> sebagai saldo awal siklus semester baru.</div>
+      <button type="submit" class="btn btn-primary" style="padding:.42rem .9rem;font-size:12px;border-radius:999px;">Tutup Buku &amp; Transfer Saldo</button>
+    </form>
+  )}
+  <script>(function(){const q=String.fromCharCode(34),bom=String.fromCharCode(65279),nl=String.fromCharCode(10),sel=document.getElementById("rekap-sem-sel"),hid=document.getElementById("tb-sem-val");if(sel&&hid)sel.addEventListener("change",()=>{hid.value=sel.value;});document.querySelectorAll(".rkp-flt").forEach(btn=>btn.addEventListener("click",()=>{const f=btn.dataset.flt;document.querySelectorAll(".rkp-flt").forEach(b=>{b.style.background=b===btn?"#0B1220":"";b.style.color=b===btn?"#fff":"";});document.querySelectorAll(".rkp-row").forEach(tr=>{tr.style.display=(f==="all"||tr.dataset.status===f)?"":"none";});}));const exp=document.getElementById("btn-export-lpj");if(exp)exp.addEventListener("click",()=>{const rows=["NIM,Nama,Progres Minggu,Status/Tunggakan"];document.querySelectorAll(".rkp-row").forEach(tr=>{const tds=[...tr.querySelectorAll("td")].slice(0,3).map(td=>q+(td.innerText||"").split(q).join("'").trim()+q);rows.push(tds.join(","));});const blob=new Blob([bom+rows.join(nl)],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="rekap-lpj-semester.csv";a.click();});})();</script>
+</section>
 </BaseLayout>
