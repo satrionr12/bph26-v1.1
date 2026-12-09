@@ -868,21 +868,27 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
   </div>
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.75rem;">
     <strong style="font-size:.92rem;color:#0B1220;">Audit Ketepatan Bayar &amp; Tunggakan Mahasiswa ({students.length} Mahasiswa)</strong>
-    <div style="display:flex;gap:.35rem;flex-wrap:wrap;">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;">
+      <div style="position:relative;">
+        <input type="text" id="rkp-search-input" placeholder="Cari nama / NIM mahasiswa..." autocomplete="off" style="padding:.32rem .75rem;font-size:12px;border:1.5px solid #0B1220;border-radius:999px;min-width:220px;background:#FFFFFF;" />
+        <div id="rkp-search-drop" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#FFFFFF;border:1.5px solid #0B1220;border-radius:.75rem;max-height:185px;overflow-y:auto;z-index:50;box-shadow:0 6px 16px rgba(11,18,32,.14);"></div>
+      </div>
+      <div style="display:flex;gap:.35rem;flex-wrap:wrap;">
       <button type="button" class="btn btn-secondary rkp-flt" data-flt="all" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #0B1220;border-radius:999px;background:#0B1220;color:#fff;">Semua ({students.length})</button>
       <button type="button" class="btn btn-secondary rkp-flt" data-flt="paid" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #0B1220;border-radius:999px;">Lunas {targetWeeks} Minggu ({students.length - studentsWithArrears.length})</button>
       <button type="button" class="btn btn-secondary rkp-flt" data-flt="arrears" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #BE123C;color:#BE123C;border-radius:999px;">Ada Tunggakan ({studentsWithArrears.length})</button>
+      </div>
     </div>
   </div>
-  <div style="max-height:310px;overflow:auto;border:1.5px solid #CBD5E1;border-radius:.85rem;">
+  <div id="rkp-table-scroll" style="max-height:310px;overflow:auto;border:1.5px solid #CBD5E1;border-radius:.85rem;scroll-behavior:smooth;">
     <table style="width:100%;border-collapse:collapse;font-size:12px;">
       <thead style="background:#F8FAFC;position:sticky;top:0;"><tr><th style="text-align:left;padding:.55rem .7rem;">NIM · Nama</th><th style="text-align:left;padding:.55rem .7rem;">Progres</th><th style="text-align:left;padding:.55rem .7rem;">Rincian Tunggakan</th><th style="text-align:right;padding:.55rem .7rem;">Aksi</th></tr></thead>
       <tbody>
         {studentAuditList.map((st: any) => (
-          <tr class="rkp-row" data-status={st.unpaid.length === 0 ? "paid" : "arrears"} style="border-top:1px solid #E2E8F0;">
+          <tr class="rkp-row" data-status={st.unpaid.length === 0 ? "paid" : "arrears"} data-name={String(st.full_name || "").toLowerCase()} data-nim={String(st.nim || "").toLowerCase()} style="border-top:1px solid #E2E8F0;transition:background .25s;">
             <td style="padding:.5rem .7rem;font-weight:700;">{st.nim} · {st.full_name}</td>
             <td style="padding:.5rem .7rem;">{st.paidCount}/{targetWeeks} mgg</td>
-            <td style="padding:.5rem .7rem;">{st.unpaid.length === 0 ? <span style="color:#15803D;font-weight:800;">Lunas Penuh</span> : <span style="color:#BE123C;font-weight:700;">Kurang {st.unpaid.length} mgg (M{st.unpaid.join(", M")}) · Rp {st.arrearsAmount.toLocaleString("id-ID")}</span>}</td>
+            <td style="padding:.5rem .7rem;">{st.unpaid.length === 0 ? <span style="color:#15803D;font-weight:800;">Lunas Penuh</span> : <span style="color:#BE123C;font-weight:700;"><button type="button" class="rkp-unpaid-trigger" data-student={st.full_name} data-nim={st.nim} data-weeks={st.unpaid.join(",")} data-amount={st.arrearsAmount.toLocaleString("id-ID")} style="background:none;border:none;padding:0;color:#BE123C;font-weight:800;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:12px;">{st.unpaid.length} minggu terlewat</button> · Rp {st.arrearsAmount.toLocaleString("id-ID")}</span>}</td>
             <td style="padding:.5rem .7rem;text-align:right;">
               {canManageKas && st.unpaid.length > 0 && (
                 <form method="POST" style="display:inline;">
@@ -1024,4 +1030,85 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
       }
     }, true);
   })();</script>
+    <div id="unpaid-weeks-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none;position:fixed;inset:0;background:rgba(11,18,32,.55);z-index:9999;align-items:center;justify-content:center;padding:1rem;">
+    <div style="background:#FFFFFF;border:2.5px solid #0B1220;border-radius:1.15rem;max-width:420px;width:100%;padding:1.2rem;box-shadow:6px 6px 0 #0B1220;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.5rem;">
+        <strong id="uwm-title" style="font-size:14.5px;color:#0B1220;">Rincian Minggu Terlewat</strong>
+        <button type="button" onclick="document.getElementById('unpaid-weeks-modal').style.display='none';" aria-label="Tutup" style="background:#F1F5F9;border:1.5px solid #0B1220;border-radius:.5rem;padding:.15rpx .5rem;font-weight:900;cursor:pointer;">✕</button>
+      </div>
+      <p id="uwm-sub" style="margin:0 0 .75rem;font-size:12px;color:#475569;"></p>
+      <div id="uwm-list" style="display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem;"></div>
+      <button type="button" onclick="document.getElementById('unpaid-weeks-modal').style.display='none';" class="btn btn-primary" style="width:100%;padding:.45rem;font-size:12.5px;font-weight:800;border-radius:999px;">Tutup</button>
+    </div>
+  </div>
+  <script is:inline>
+  (function(){
+    document.addEventListener("click", function(ev){
+      var btn = ev.target && ev.target.closest ? ev.target.closest(".rkp-unpaid-trigger") : null;
+      if (!btn) return;
+      var modal = document.getElementById("repaid-weeks-modal") || document.getElementById("unpaid-weeks-modal");
+      var title = document.getElementById("uwm-title");
+      var sub = document.getElementById("uwm-sub");
+      var list = document.getElementById("uwm-list");
+      if (!modal || !title || !sub || !list) return;
+      var name = btn.getAttribute("data-student") || "";
+      var nim = btn.getAttribute("data-nim") || "";
+      var amt = btn.getAttribute("data-amount") || "0";
+      var weeks = (btn.getAttribute("data-weeks") || "").split(",").filter(Boolean);
+      title.textContent = name + " (" + nim + ")";
+      sub.textContent = "Total " + weeks.length + " minggu terlewat · Nominal tunggakan Rp " + amt;
+      list.innerHTML = weeks.map(function(w){
+        return '<span style="padding:.26rem .62rem;font-size:11.5px;font-weight:800;border-radius:999px;background:#FFE4E6;color:#9F1239;border:1.5px solid #BE12CC;">Minggu ke-' + w + '</span>';
+      }).join("");
+      modal.style.display = "flex";
+    });
+    var inp = document.getElementById("rkp-search-input");
+    var drop = document.getElementById("rkp-search-drop");
+    var wrap = document.getElementById("rkp-table-scroll");
+    if (inp && drop && wrap) {
+      var rows = Array.prototype.slice.call(document.querySelectorAll(".rkp-row"));
+      function jumpToRow(row) {
+        if (!row) return;
+        row.style.display = "";
+        wrap.scrollTo({ top: Math.max(0, row.offsetTop - 42), behavior: "smooth" });
+        row.style.background = "#FEF08A";
+        setTimeout(function(){ row.style.background = ""; }, 2200);
+        drop.style.display = "none";
+      }
+      inp.addEventListener("input", function(){
+        var q = inp.value.trim().toLowerCase();
+        if (!q) { drop.style.display = "none"; return; }
+        var matches = rows.filter(function(r){ return (r.dataset.name || "").indexOf(q) !== -1 || (r.dataset.nim || "").indexOf(q) !== -1; });
+        if (matches.length === 0) {
+          drop.innerHTML = '<div style="padding:.5rem .75rem;font-size:12px;color:#64748B;">Mahasiswa tidak ditemukan</div>';
+          drop.style.display = "block";
+          return;
+        }
+        drop.innerHTML = matches.slice(0, 8).map(function(r, i){
+          var lbl = (r.cells[0] && r.cells[0].textContent ? r.cells[0].textContent : "").trim();
+          return '<button type="button" data-match-idx="' + i + '" style="display:block;width:100%;text-align:left;padding:.45rem .75rem;font-size:12px;font-weight:700;background:#fff;border:none;border-bottom:1px solid #F1F5F9;cursor:pointer;">' + lbl + '</button>';
+        }).join("");
+        drop.style.display = "block";
+        drop.querySelectorAll("button[data-match-idx]").forEach(function(b){
+          b.addEventListener("click", function(){
+            var target = matches[Number(b.getAttribute("data-match-idx"))];
+            if (target) { inp.value = (target.cells[0].textContent || "").trim(); jumpToRow(target); }
+          });
+        });
+        if (matches.length === 1) jumpToRow(matches[0]);
+      });
+      inp.addEventListener("keydown", function(ev){
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          var q = inp.value.trim().toLowerCase();
+          var first = rows.find(function(r){ return (r.dataset.name || "").indexOf(q) !== -1 || (r.dataset.nim || "").indexOf(q) !== -1; });
+          if (first) jumpToRow(first);
+        }
+      });
+      document.addEventListener("click", function(ev){
+        if (!inp.contains(ev.target) && !drop.contains(ev.target)) drop.style.display = "none";
+      });
+    }
+  })();
+  </script>
 </BaseLayout>
