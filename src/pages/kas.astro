@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
 import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE, getPermissions } from '@lib/auth';
-import { createSupabaseServerClient } from '@lib/supabase';
+import { createSupabaseServerClient, createSupabaseAdminClient } from '@lib/supabase';
 import { dispatchToAppsScript } from '@lib/apps-script';
 
 const { profile } = await getAuthenticatedSession(Astro.cookies);
@@ -34,14 +34,16 @@ const supabase = createSupabaseServerClient(
   Astro.cookies.get(ACCESS_COOKIE)?.value,
   Astro.cookies.get(REFRESH_COOKIE)?.value
 );
+let gateDb: any = supabase;
+try { gateDb = createSupabaseAdminClient(); } catch {}
 
 const activeWeek = Number(Astro.url.searchParams.get('week') || '1');
 const targetWeeks = Math.min(16, Math.max(1, Number(Astro.url.searchParams.get("target_weeks") || "16")));
 
 const [{ data: accCtrl }, { data: accReqs }, { data: extLogs }] = await Promise.all([
-  supabase.from("kas_access_control").select("*").eq("id", "GLOBAL").maybeSingle(),
-  supabase.from("kas_access_requests").select("*").order("created_at", { ascending: false }).limit(20),
-  supabase.from("kas_external_logs").select("*").order("created_at", { ascending: false }).limit(50)
+  gateDb.from("kas_access_control").select("*").eq("id", "GLOBAL").maybeSingle(),
+  gateDb.from("kas_access_requests").select("*").order("created_at", { ascending: false }).limit(20),
+  gateDb.from("kas_external_logs").select("*").order("created_at", { ascending: false }).limit(50)
 ]);
 const nowMs = Date.now();
 const fastTrackOn = Boolean(accCtrl?.fast_track);
@@ -56,7 +58,7 @@ if (Astro.request.method === "POST") {
   const gateAct = String(peekForm.get("action") ?? "");
   if (gateAct === "request_kas_access" && isExternalActor) {
     const reason = String(peekForm.get("reason") ?? "").trim();
-    await supabase.from("kas_access_requests").insert({ requester_id: profile.id, requester_name: profile.full_name || "Pengurus", requester_role: externalRoleLabel, class_scope: activeClassScope, reason, status: "pending" });
+    await gateDb.from("kas_access_requests").insert({ requester_id: profile.id, requester_name: profile.full_name || "Pengurus", requester_role: externalRoleLabel, class_scope: activeClassScope, reason, status: "pending" });
     return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}&req_sent=1`);
   }
   if (gateAct === "verify_kas_key" && isExternalActor) {
@@ -70,8 +72,9 @@ if (Astro.request.method === "POST") {
   }
   if (gateAct === "toggle_fast_track" && isTreasurer) {
     const nextFt = peekForm.get("fast_track_on") === "1";
-    await supabase.from("kas_access_control").upsert({ id: "GLOBAL", fast_track: nextFt, granted_by: profile.full_name || "Bendahara", updated_at: new Date().toISOString() });
-    return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}`);
+    const { error: ftErr } = await gateDb.from("kas_access_control").upsert({ id: "GLOBAL", fast_track: nextFt, granted_by: profile.full_name || "Bendahara", updated_at: new Date().toISOString() }, { onConflict: "id" });
+    if (ftErr) return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}&gate_err=${encodeURIComponent(ftErr.message)}`);
+    return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}&ft_updated=${nextFt ? "1" : "0"}`);
   }
   if (gateAct === "approve_kas_access" && isTreasurer) {
     const reqId = String(peekForm.get("req_id") ?? "").trim();
@@ -79,14 +82,14 @@ if (Astro.request.method === "POST") {
     const mins = Math.min(1440, Math.max(5, Number(peekForm.get("duration_minutes") ?? 30)));
     if (reqId && genKey) {
       const expIso = new Date(Date.now() + mins * 60000).toISOString();
-      await supabase.from("kas_access_requests").update({ status: "approved", access_key: genKey, duration_minutes: mins, expires_at: expIso, approved_by: profile.full_name || "Bendahara" }).eq("id", reqId);
+      await gateDb.from("kas_access_requests").update({ status: "approved", access_key: genKey, duration_minutes: mins, expires_at: expIso, approved_by: profile.full_name || "Bendahara" }).eq("id", reqId);
       return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}`);
     }
   }
   if (gateAct === "revoke_kas_access" && isTreasurer) {
     const reqId = String(peekForm.get("req_id") ?? "").trim();
     if (reqId) {
-      await supabase.from("kas_access_requests").update({ status: "revoked", expires_at: new Date().toISOString() }).eq("id", reqId);
+      await gateDb.from("kas_access_requests").update({ status: "revoked", expires_at: new Date().toISOString() }).eq("id", reqId);
       return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}`);
     }
   }
@@ -99,7 +102,7 @@ if (Astro.request.method === 'POST' && canManageKas) {
     if (logAct && !["request_kas_access","verify_kas_key","toggle_fast_track","approve_kas_access","revoke_kas_access"].includes(logAct)) {
       const desc = String(logForm.get("description") || logForm.get("category") || logForm.get("tx_id") || logForm.get("student_id") || "").trim();
       const amt = logForm.get("amount") ? ` · Rp ${Number(logForm.get("amount")).toLocaleString("id-ID")}` : "";
-      await supabase.from("kas_external_logs").insert({ actor_id: profile.id, actor_name: profile.full_name || "Pengurus", actor_role: externalRoleLabel, action_type: logAct, detail: `${logAct}${desc ? " (" + desc + ")" : ""}${amt}` });
+      await gateDb.from("kas_external_logs").insert({ actor_id: profile.id, actor_name: profile.full_name || "Pengurus", actor_role: externalRoleLabel, action_type: logAct, detail: `${logAct}${desc ? " (" + desc + ")" : ""}${amt}` });
     }
   }
   const form = await Astro.request.formData();
@@ -334,6 +337,19 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
   </div>
   <script id="tx-sync-data" type="application/json" set:html={JSON.stringify({ active: txRows.map((t:any)=>({ id: t.id, tx_type: t.tx_type, amount: Number(t.amount||0), tx_date: t.tx_date, label: (t.tx_type==="income"?(t.profiles?.full_name||t.category):t.category)+" ("+t.category+")" })), deleted: deletedTxRows.map((t:any)=>({ id: t.id, tx_type: t.tx_type, amount: Number(t.amount||0), tx_date: t.tx_date, deleted_at: t.deleted_at, label: t.tx_date+" | "+(t.tx_type==="income"?"Kas Masuk":"Kas Keluar")+" | "+(t.profiles?.full_name||t.category)+" | Rp "+Number(t.amount||0).toLocaleString("id-ID") })) })}></script>
 
+  {(Astro.url.searchParams.get("gate_err")) && (
+    <div style="margin-bottom:.85rem;padding:.75rem 1rem;border:2px solid #BE123C;border-radius:.85rem;background:#FFF1F2;color:#9F1239;font-size:12.5px;font-weight:800;">Gagal menyimpan status Fast Track: {Astro.url.searchParams.get("gate_err")} (Pastikan tabel kas_access_control sudah dibuat di Supabase SQL Editor).</div>
+  )}
+  {isExternalActor && canManageKas && (
+    <div id="ext-granted-popup" style="display:flex;position:fixed;inset:0;z-index:10000;background:rgba(11,18,32,.55);align-items:center;justify-content:center;padding:1rem;">
+      <div style="max-width:440px;width:100%;background:#FFFFFF;border:2.5px solid #0B1220;border-radius:1.15rem;padding:1.25rem;box-shadow:6px 6px 0 #0B1220;">
+        <span style="display:inline-block;padding:.2rem .65rem;font-size:11px;font-weight:900;border-radius:999px;background:#DCFCE7;color:#14532D;border:1.5px solid #0B1220;margin-bottom:.55rem;">IZIN AKSES DIBERIKAN</span>
+        <h3 style="margin:0 0 .45rem;font-size:1.1rem;font-weight:900;color:#0B1220;">Mode Ubah Data Kas Aktif</h3>
+        <p style="margin:0 0 .9rem;font-size:13px;color:#334155;line-height:1.45;">Bendahara telah membuka akses ubah data untuk <strong>{externalRoleLabel}</strong> ({fastTrackOn ? "Jalur Fast Track ON" : `aktif hingga ${new Date(activeGrantExpiresAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} WIB`}). Setiap perubahan akan tercatat di Riwayat Perubahan Eksternal.</p>
+        <button type="button" onclick="document.getElementById('ext-granted-popup').style.display='none';" class="btn btn-primary" style="width:100%;padding:.5rem;font-size:13px;font-weight:800;border-radius:999px;">Mengerti &amp; Lanjutkan</button>
+      </div>
+    </div>
+  )}
   {isExternalActor && (
     <div class="card" style="margin-bottom:1.15rem;border:2px solid #0B1220;border-radius:1rem;padding:.95rem 1.1rem;background:#F8FAFC;">
       {!canManageKas ? (
