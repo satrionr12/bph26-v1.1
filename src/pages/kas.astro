@@ -910,34 +910,37 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
   </div>
   <script>(function(){
   const valid = ["input", "checklist", "recap", "akses"];
-  function findCard(el) {
-    while (el && el !== document.body) {
-      if (el.id === "rekap-semester" || (el.classList && (el.classList.contains("card") || el.classList.contains("grid")))) {
-        if (!el.closest("#ext-history-modal, #access-help-modal, #ext-granted-popup, #dr-modal, #bph-m")) return el;
-      }
-      el = el.parentElement;
-    }
-    return null;
-  }
   function tagSections() {
-    document.querySelectorAll("h2, strong, span, div, section").forEach(el => {
-      if (el.closest("#ext-history-modal, #access-help-modal, #ext-granted-popup, #dr-modal, #bph-m, #kas-workspace-nav")) return;
-      const t = (el.textContent || "").trim();
-      let sec = null;
-      if (el.id === "rekap-semester" || t.startsWith("Rekap Kas Akhir Semester")) sec = "recap";
-      else if (t.startsWith("Checklist Pembayaran Kas Minggu")) sec = "checklist";
-      else if (t.startsWith("Buku Kas Masuk & Keluar") || t.startsWith("Input Pembayaran Kas Masuk") || t.startsWith("Input Pengeluaran")) sec = "input";
-      else if (t.startsWith("Kontrol Akses Ketua") || t.startsWith("MODE READ-ONLY") || t.startsWith("Mode Ubah Data Aktif")) sec = "akses";
-      if (sec) {
-        const box = el.id === "rekap-semester" ? el : findCard(el);
-        if (box && !box.dataset.kasSection) box.dataset.kasSection = sec;
+    document.querySelectorAll("[data-kas-section]").forEach(el => {
+      delete el.dataset.kasSection;
+      el.style.display = "";
+    });
+    const rekap = document.getElementById("rekap-semester");
+    if (rekap) rekap.dataset.kasSection = "recap";
+
+    document.querySelectorAll("h2").forEach(h => {
+      const t = (h.textContent || "").trim();
+      if (t.startsWith("Input Pembayaran Kas Masuk") || t.startsWith("Input Pengeluaran")) {
+        const box = h.closest(".grid.grid-2") || h.closest(".card");
+        if (box) box.dataset.kasSection = "input";
+      } else if (t.startsWith("Checklist Pembayaran Kas Minggu")) {
+        const box = h.closest(".card");
+        if (box) box.dataset.kasSection = "checklist";
+      } else if (t.startsWith("Buku Kas Masuk")) {
+        const box = h.closest(".card");
+        if (box) box.dataset.kasSection = "input";
       }
     });
-    const formsGrid = document.querySelector("[data-kas-section='input']")?.closest(".grid.grid-2");
-    if (formsGrid) {
-      formsGrid.querySelectorAll("[data-kas-section]").forEach(ch => delete ch.dataset.kasSection);
-      formsGrid.dataset.kasSection = "input";
-    }
+
+    document.querySelectorAll("strong, span, div").forEach(el => {
+      if (el.children.length > 0) return;
+      if (el.closest("#ext-history-modal, #access-help-modal, #ext-granted-popup, #dr-modal, #bph-m, #kas-workspace-nav")) return;
+      const t = (el.textContent || "").trim();
+      if (t.startsWith("Kontrol Akses Ketua") || t.startsWith("MODE READ-ONLY") || t.startsWith("Mode Ubah Data Aktif")) {
+        const box = el.closest(".card");
+        if (box) box.dataset.kasSection = "akses";
+      }
+    });
   }
   function setKasView(v, pushUrl) {
     if (!valid.includes(v)) v = "input";
