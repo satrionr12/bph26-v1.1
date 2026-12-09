@@ -62,6 +62,8 @@ export const GET: APIRoute = async ({ cookies, url, request }) => {
 
   const allowedIds = new Set(filteredStudents.map((s: any) => String(s.id)));
 
+  const fmtExcelDate = (v: any) => { const d = String(v || "").trim().slice(0, 10); if (!d || d === "-") return "-"; const parts = d.split("-"); return parts.length === 3 ? " " + parts[2] + "/" + parts[1] + "/" + parts[0] : " " + d; };
+
   const lines: string[] = [];
   lines.push(`LAPORAN KAS BIOTEKNOLOGI 2026 - KELAS ${targetClass === 'ALL' ? 'SEMUA ANGKATAN' : targetClass}`);
   lines.push('');
@@ -76,7 +78,7 @@ export const GET: APIRoute = async ({ cookies, url, request }) => {
         lines.push(
           `"${s.nim}","${s.full_name}","${s.class_name || '-'}",${r.week_number},${r.amount || 0},"${
             r.is_paid ? 'Lunas' : 'Belum Bayar'
-          }","${r.paid_at ? String(r.paid_at).slice(0, 10) : '-'}"`
+          }","${fmtExcelDate(r.paid_at)}"`
         );
       }
     }
@@ -94,7 +96,7 @@ export const GET: APIRoute = async ({ cookies, url, request }) => {
       if (txScope.includes(otherClass)) continue;
     }
     lines.push(
-      `"${tx.tx_date || '-'}","${tx.tx_type || '-'}","${tx.category || '-'}","${String(tx.description || '').replace(
+      `"${fmtExcelDate(tx.tx_date)}","${tx.tx_type || '-'}","${tx.category || '-'}","${String(tx.description || '').replace(
         /"/g,
         '""'
       )}",${tx.amount || 0}`
