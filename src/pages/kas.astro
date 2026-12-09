@@ -891,12 +891,7 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
             <td style="padding:.5rem .7rem;">{st.unpaid.length === 0 ? <span style="color:#15803D;font-weight:800;">Lunas Penuh</span> : <span style="color:#BE123C;font-weight:700;"><button type="button" class="rkp-unpaid-trigger" data-student-id={st.id} data-per-week={st.unpaid.length > 0 ? Math.round(st.arrearsAmount / st.unpaid.length) : 5000} data-student={st.full_name} data-nim={st.nim} data-weeks={st.unpaid.join(",")} data-amount={st.arrearsAmount.toLocaleString("id-ID")} style="background:none;border:none;padding:0;color:#BE123C;font-weight:800;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:12px;">{st.unpaid.length} minggu terlewat</button> · Rp {st.arrearsAmount.toLocaleString("id-ID")}</span>}</td>
             <td style="padding:.5rem .7rem;text-align:right;">
               {canManageKas && st.unpaid.length > 0 && (
-                <form method="POST" style="display:inline;">
-                  <input type="hidden" name="action" value="lunasi_sisa_semester" />
-                  <input type="hidden" name="student_id" value={st.id} />
-                  <input type="hidden" name="unpaid_weeks" value={st.unpaid.join(",")} />
-                  <button type="submit" class="btn btn-primary" style="padding:.24rem .6rem;font-size:11px;border-radius:999px;">Lunasi Sisa</button>
-                </form>
+                <button type="button" class="btn btn-primary rkp-unpaid-trigger" data-auto-edit="1" data-student-id={st.id} data-per-week={st.unpaid.length > 0 ? Math.round(st.arrearsAmount / st.unpaid.length) : 5000} data-student={st.full_name} data-nim={st.nim} data-weeks={st.unpaid.join(",")} data-amount={st.arrearsAmount.toLocaleString("id-ID")} style="padding:.24rem .6rem;font-size:11px;border-radius:999px;cursor:pointer;">Lunasi Sisa</button>
               )}
             </td>
           </tr>
@@ -1030,11 +1025,11 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
       }
     }, true);
   })();</script>
-      <div id="unpaid-weeks-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none;position:fixed;inset:0;background:rgba(11,18,32,.55);z-index:9999;align-items:center;justify-content:center;padding:1rem;">
+        <div id="unpaid-weeks-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none;position:fixed;inset:0;background:rgba(11,18,32,.55);z-index:9999;align-items:center;justify-content:center;padding:1rem;">
     <div style="background:#FFFFFF;border:2.5px solid #0B1220;border-radius:1.15rem;max-width:450px;width:100%;padding:1.2rem;box-shadow:6px 6px 0 #0B1220;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.45rem;">
         <strong id="uwm-title" style="font-size:14.5px;color:#0B1220;">Rincian Minggu Terlewat</strong>
-        <button type="button" onclick="document.getElementById('unpaid-weeks-modal').style.display='none';" aria-label="Tutup" style="background:#F1F5F9;border:1.5px solid #0B1220;border-radius:.5rem;padding:.15rem .5rem;font-weight:900;cursor:pointer;">✕</button>
+        <button type="button" onclick="document.getElementById('unpaid-weeks-modal').style.display='none';" aria-label="Tutup" style="background:#F1F5F9;border:1.5px solid #0B1220;border-radius:.5rem;padding:.15rem .5rem;font-weight:900;cursor:pointer;">X</button>
       </div>
       <p id="uwm-sub" style="margin:0 0 .6rem;font-size:12px;color:#475569;"></p>
       <p id="uwm-hint" style="display:none;margin:0 0 .6rem;padding:.45rem .65rem;font-size:11.5px;font-weight:700;background:#F0FDF4;color:#166534;border:1.5px solid #86EF8C;border-radius:.65rem;">Klik minggu yang ingin dihapus hingga berubah hijau, lalu klik Perbarui Data.</p>
@@ -1067,7 +1062,7 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
         var bg = isGreen ? "#DCFCE7" : "#FFE4E6";
         var col = isGreen ? "#14532D" : "#9F1239";
         var bd = isGreen ? "#16A34A" : "#BE12CC";
-        var pref = isGreen ? "✓ " : "";
+        var pref = isGreen ? "[OK] " : "";
         var cur = editMode ? "pointer" : "default";
         return '<button type="button" data-wk="' + w + '" style="padding:.32rem .68rem;font-size:11.5px;font-weight:800;border-radius:999px;background:' + bg + ';color:' + col + ';border:1.5px solid ' + bd + ';cursor:' + cur + ';">' + pref + 'Minggu ke-' + w + '</button>';
       }).join("");
@@ -1081,9 +1076,10 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
         var hint = document.getElementById("uwm-hint");
         var stIdInp = document.getElementById("uwm-student-id");
         var perWkInp = document.getElementById("uwm-per-week");
-        var actBtn = document.getElentById("uwm-action-btn");
+        var actBtn = document.getElementById("uwm-action-btn");
         if (!modal || !title || !sub) return;
-        editMode = false;
+        var autoEdit = trig.getAttribute("data-auto-edit") === "1";
+        editMode = autoEdit;
         selectedWeeks = {};
         var name = trig.getAttribute("data-student") || "";
         var nim = trig.getAttribute("data-nim") || "";
@@ -1092,13 +1088,13 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
         currentWeeks = (trig.getAttribute("data-weeks") || "").split(",").filter(Boolean);
         if (stIdInp) stIdInp.value = trig.getAttribute("data-student-id") || "";
         if (perWkInp) perWkInp.value = String(currentPerWeek);
-        if (hint) hint.style.display = "none";
+        if (hint) hint.style.display = autoEdit ? "block" : "none";
         if (actBtn) {
-          actBtn.textContent = "Hapus Minggu Terlewat";
-          actBtn.style.background = "";
+          actBtn.textContent = autoEdit ? "Perbarui Data" : "Hapus Minggu Terlewat";
+          actBtn.style.background = autoEdit ? "#15803D" : "";
         }
         title.textContent = name + " (" + nim + ")";
-        sub.textContent = "Total " + currentWeeks.length + " minggu terlewat · Nominal tunggakan Rp " + amt;
+        sub.textContent = "Total " + currentWeeks.length + " minggu terlewat | Nominal tunggakan Rp " + amt;
         renderWindowPills();
         modal.style.display = "flex";
         return;
@@ -1111,7 +1107,7 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
           renderWindowPills();
           var cnt = Object.keys(selectedWeeks).filter(function(k){ return selectedWeeks[k]; }).length;
           var actBtn2 = document.getElementById("uwm-action-btn");
-          if (actBtn2) actBtn2.textContent = cnt > 0 ? "Perbarui Data (" + cnt + " minggu · Rp " + (cnt * currentPerWeek).toLocaleString("id-ID") + ")" : "Perbarui Data";
+          if (actBtn2) actBtn2.textContent = cnt > 0 ? "Perbarui Data (" + cnt + " mgg - Rp " + (cnt * currentPerWeek).toLocaleString("id-ID") + ")" : "Perbarui Data";
         }
         return;
       }
