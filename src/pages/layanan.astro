@@ -82,7 +82,7 @@ if (Astro.request.method === 'POST') {
           const { error: insertErr } = await db.from('ticket_updates').insert({
             ticket_key: existing.unique_key,
             step_number: targetStep,
-            stage_title: `${STAGES[targetStep].label} — ${stageTitle}`,
+            stage_title: `${STAGES[targetStep].label}. ${stageTitle}`,
             notes,
             author_role: authorRole
           });
@@ -120,7 +120,7 @@ const roleLabel = isKetua
   : 'ROLE: HUMAS (MONITORING ONLY)';
 ---
 
-<BaseLayout title="Panel Kerja — Aspirasi RUAS & Tindak Lanjut" activeNav="workspace" theme="grid">
+<BaseLayout title="Panel Kerja. Aspirasi RUAS & Tindak Lanjut" activeNav="workspace" theme="grid">
   <section style="max-width:74rem;margin:0 auto;">
     <div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:1.5rem;">
       <a href="/admin" class="btn-outline">← Kembali ke Workspace</a>
@@ -131,7 +131,7 @@ const roleLabel = isKetua
     <div class="mint-layer-card">
       <span class="pill-badge-lime">{roleLabel}</span>
       <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.65rem;margin:0.75rem 0 0.4rem;">
-        Panel Kerja Handling — Alur Timeline Bertahap
+        Panel Kerja Handling. Alur Timeline Bertahap
       </h1>
       <p style="font-size:13.5px;color:#475569;margin:0;line-height:1.55;">Halo, <strong>{profile?.full_name}</strong>! Workspace di bawah ini disesuaikan berdasarkan hak akses tiap akun yang terdata sebagai BPH kelas atau angkatan. Hubungi ketua angkatan bila sewaktu waktu menemukan bug atau error pada workspacemu^^</p>
     </div>
@@ -217,9 +217,9 @@ const roleLabel = isKetua
             <div>
               <label for="step_number">Tahapan yang Dikerjakan (Wajib Berurutan)</label>
               <select id="step_number" name="step_number" class="neo-input" required>
-                <option value="2">Tahap 2 — Pemetaan & Koordinasi Internal</option>
-                <option value="3">Tahap 3 — Eksekusi & Tindak Lanjut Lapangan</option>
-                <option value="4">Tahap 4 — Clear & Selesai (Hanya setelah Tahap 3)</option>
+                <option value="2">Tahap 2. Pemetaan & Koordinasi Internal</option>
+                <option value="3">Tahap 3. Eksekusi & Tindak Lanjut Lapangan</option>
+                <option value="4">Tahap 4. Clear & Selesai (Hanya setelah Tahap 3)</option>
               </select>
             </div>
 
