@@ -1045,9 +1045,10 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
         <strong id="uwm-title" style="font-size:14.5px;color:#0B1220;">Rincian Minggu Terlewat</strong>
         <button type="button" onclick="document.getElementById('unpaid-weeks-modal').style.display='none';" aria-label="Tutup" style="background:#F1F5F9;border:1.5px solid #0B1220;border-radius:.5rem;padding:.15rem .5rem;font-weight:900;cursor:pointer;">X</button>
       </div>
-      <div id="uwm-student-selector-wrap" style="display:none;margin-bottom:.65rem;">
-        <label for="uwm-student-select" style="display:block;font-size:11.5px;font-weight:800;color:#0B1220;margin-bottom:.25rem;">Pilih Mahasiswa:</label>
-        <select id="uwm-student-select" style="width:100%;padding:.42rem .65rem;font-size:12.5px;border:1.5px solid #0B1220;border-radius:.65rem;background:#FFFFFF;font-weight:700;"></select>
+      <div id="uwm-student-selector-wrap" style="display:none;margin-bottom:.7rem;">
+        <label for="uwm-student-filter" style="display:block;font-size:11.5px;font-weight:800;color:#0B1220;margin-bottom:.25rem;">Pilih Mahasiswa (Gulir / Cari):</label>
+        <input type="text" id="uwm-student-filter" placeholder="Ketik nama atau NIM..." autocomplete="off" style="width:100%;box-sizing:border-box;padding:.38rem .65rem;font-size:12px;border:1.5px solid #0B1220;border-radius:.6rem;margin-bottom:.35rem;background:#FFFFFF;" />
+        <div id="uwm-student-list-box" style="max-height:165px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border:1.5px solid #0B1220;border-radius:.65rem;background:#F8FAFC;"></div>
       </div>
       <p id="uwm-sub" style="margin:0 0 .6rem;font-size:12px;color:#475569;"></p>
       <p id="uwm-hint" style="display:none;margin:0 0 .6rem;padding:.45rem .65rem;font-size:11.5px;font-weight:700;background:#F0FDF4;color:#166534;border:1.5px solid #86EF8C;border-radius:.65rem;">Klik minggu yang ingin dihapus hingga berubah hijau, lalu klik Perbarui Data.</p>
@@ -1128,21 +1129,44 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
           alert("Semua mahasiswa sudah terpenuhi (0 minggu terlewat).");
           return;
         }
-        var sel = document.getElementById("uwm-student-select");
-        if (sel) {
+        var listBox = document.getElementById("uwm-student-list-box");
+        var filterInp = document.getElementById("uwm-student-filter");
+        if (listBox) {
           var seenNims = {};
           var uniq = [];
           chkTrigs.forEach(function(t) {
             var nm = t.getAttribute("data-nim") || "";
             if (!seenNims[nm]) { seenNims[nm] = true; uniq.push(t); }
           });
-          sel.innerHTML = uniq.map(function(t, i) {
-            return '<option value="' + i + '">' + (t.getAttribute("data-student") || "") + ' (' + (t.getAttribute("data-nim") || "") + ')</option>';
-          }).join("");
-          sel.onchange = function() {
-            var chosenTrig = uniq[Number(sel.value)];
-            if (chosenTrig) openUnpaidModalFromTrigger(chosenTrig, true, true);
-          };
+          var activeIdx = 0;
+          function renderStudentBox(qStr) {
+            var q = (qStr || "").trim().toLowerCase();
+            var html = uniq.map(function(t, i) {
+              var stName = t.getAttribute("data-student") || "";
+              var stNim = t.getAttribute("data-nim") || "";
+              if (q && stName.toLowerCase().indexOf(q) === -1 && stNim.toLowerCase().indexOf(q) === -1) return "";
+              var isSel = i === activeIdx;
+              var bg = isSel ? "#DCFCE7" : "#FFFFFF";
+              var fw = isSel ? "900" : "700";
+              return '<button type="button" data-st-idx="' + i + '" style="display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;padding:.45rem .65rem;font-size:12px;font-weight:' + fw + ';background:' + bg + ';color:#0B1220;border:none;border-bottom:1px solid #E2E8F0;cursor:pointer;"><span>' + stName + '</span><span style="font-size:11px;color:#475569;">' + stNim + '</span></button>';
+            }).join("");
+            listBox.innerHTML = html || '<div style="padding:.5rem .65rem;font-size:12px;color:#64748B;">Mahasiswa tidak ditemukan</div>';
+            listBox.querySelectorAll("button[data-st-idx]").forEach(function(btn) {
+              btn.addEventListener("click", function() {
+                activeIdx = Number(btn.getAttribute("data-st-idx"));
+                var chosenTrig = uniq[activeIdx];
+                if (chosenTrig) {
+                  openUnpaidModalFromTrigger(chosenTrig, true, true);
+                  renderStudentBox(filterInp ? filterInp.value : "");
+                }
+              });
+            });
+          }
+          if (filterInp) {
+            filterInp.value = "";
+            filterInp.oninput = function() { renderStudentBox(filterInp.value); };
+          }
+          renderStudentBox("");
           openUnpaidModalFromTrigger(uniq[0], true, true);
         } else {
           openUnpaidModalFromTrigger(chkTrigs[0], true, false);
