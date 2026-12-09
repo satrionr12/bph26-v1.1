@@ -160,6 +160,26 @@ if (Astro.request.method === 'POST' && canManageKas) {
 
       return Astro.redirect(`/kas?week=${weekNumber || activeWeek}&kelas=${activeClassScope}`);
     }
+  } else if (action === "bulk_edit_checklist") {
+    const studentIds = String(form.get("student_ids") ?? "").split(",").map(x => x.trim()).filter(Boolean);
+    const targetStatus = String(form.get("target_status") ?? "green").trim();
+    const isGreen = targetStatus === "green";
+    const perWeek = Math.max(0, Number(form.get("per_week") ?? 5000));
+    const weeks = String(form.get("weeks") ?? "").split(",").map(x => Number(x.trim())).filter(n => n >= 1 && n <= 16);
+    const recordTx = form.get("record_tx") === "1";
+    if (studentIds.length > 0 && weeks.length > 0) {
+      const nowIso = new Date().toISOString();
+      const today = nowIso.slice(0, 10);
+      for (const sid of studentIds) {
+        for (const wk of weeks) {
+          await supabase.from("kas_weekly_records").upsert({ student_id: sid, week_number: wk, amount: perWeek, is_paid: isGreen, paid_at: nowIso, recorded_by: profile.id }, { onConflict: "student_id,week_number" });
+        }
+        if (isGreen && recordTx && perWeek > 0) {
+          await supabase.from("kas_transactions").insert({ tx_type: "income", student_id: sid, amount: weeks.length * perWeek, category: "Kas Rutin", description: `Checklist Terpenuhi ${weeks.length} siklus (M${weeks.join(", M")})`, tx_date: today, recorded_by: profile.id });
+        }
+      }
+      return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}&view=checklist`);
+    }
   } else if (action === "toggle_status") {
     const studentId = String(form.get('student_id') ?? '');
     const weekNumber = Number(form.get('week_number') ?? activeWeek);
@@ -660,6 +680,9 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
           <div id="chk-search-drop" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#FFFFFF;border:1.5px solid #0B1220;border-radius:.75rem;max-height:185px;overflow-y:auto;z-index:50;box-shadow:0 6px 16px rgba(11,18,32,.14);"></div>
         </div>
 
+        {canManageKas && (
+          <button type="button" id="open-chk-bulk-modal" class="btn btn-primary" style="padding:.34rem .78rem;font-size:12px;font-weight:800;border-radius:999px;cursor:pointer;">Mode Edit Ceklis</button>
+        )}
         <label for="week_pick" style="margin:0;">Lihat Minggu:</label>
         <select id="week_pick" style="width:auto;" onchange={`window.location.href='/kas?week=' + this.value + '&kelas=${activeClassScope}'`}>
           {Array.from({ length: 16 }, (_, i) => i + 1).map((w) => (
@@ -693,7 +716,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
             const defaultPerWeek = Number(recThisWeek?.amount || 5000) || 5000;
 
             return (
-              <tr class="chk-row" data-name={String(s.full_name || "").toLowerCase()} data-nim={String(s.nim || "").toLowerCase()} style="transition:background .25s;">
+              <tr class="chk-row" data-student-id={s.id} data-student-name={s.full_name} data-name={String(s.full_name || "").toLowerCase()} data-nim={String(s.nim || "").toLowerCase()} style="transition:background .25s;">
                 <td>{String(idx + 1).padStart(2, "0")}</td>
                 <td><strong>{s.full_name}</strong></td>
                 <td>{s.nim}</td>
@@ -1272,6 +1295,189 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
     }
     bindTableSearch("chk-search-input", "chk-search-drop", "chk-table-scroll", "[data-kas-section=checklist] tbody tr", 1, 2);
     bindTableSearch("rkp-search-input", "rkp-search-drop", "rkp-table-scroll", "[data-kas-section=recap] tbody tr", 0, -1);
+  })();
+  </script>
+  <div id="chk-bulk-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none;position:fixed;inset:0;background:rgba(11,18,32,.55);z-index:9999;align-items:center;justify-content:center;padding:1rem;">
+    <div style="background:#FFFFFF;border:2.5px solid #0B1220;border-radius:1.15rem;max-width:500px;width:100%;max-height:92vh;overflow-y:auto;padding:1.15rem;box-shadow:6px 6px 0 #0B1220;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.6rem;">
+        <strong style="font-size:15px;color:#0B1220;">Mode Edit Checklist Mingguan</strong>
+        <button type="button" onclick="document.getElementById('chk-bulk-modal').style.display='none';" style="background:#F1F5F9;border:1.5px solid #0B1220;border-radius:.5rem;padding:.15rem .55rem;font-weight:900;cursor:pointer;">X</button>
+      </div>
+      <form id="cbm-form" method="POST" action="/kas?view=checklist" style="margin:0;">
+        <input type="hidden" name="action" value="bulk_edit_checklist" />
+        <input type="hidden" id="cbm-student-ids" name="student_ids" value="" />
+        <input type="hidden" id="cbm-target-status" name="target_status" value="green" />
+        <input type="hidden" id="cbm-weeks" name="weeks" value="" />
+        <div style="margin-bottom:.7rem;">
+          <span style="display:block;font-size:11.5px;font-weight:800;color:#0B1220;margin-bottom:.3rem;">1. Pilih Status Ceklis:</span>
+          <div style="display:flex;gap:.45rem;">
+            <button type="button" id="cbm-mode-green" style="flex:1;padding:.45rem;font-size:12px;font-weight:900;border-radius:.65rem;border:2px solid #15803D;background:#DCFCE7;color:#14532D;cursor:pointer;">[OK] Centang Hijau (Terpenuhi)</button>
+            <button type="button" id="cbm-mode-red" style="flex:1;padding:.45rem;font-size:12px;font-weight:900;border-radius:.65rem;border:1.5px solid #CBD5E1;background:#FFFFFF;color:#475569;cursor:pointer;">[X] Tandai Merah (Kas Terlewat)</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr auto;gap:.5rem;align-items:end;margin-bottom:.7rem;">
+          <div>
+            <label for="cbm-per-week" style="display:block;font-size:11.5px;font-weight:800;color:#0B1220;margin-bottom:.25rem;">2. Nominal per Siklus (Rp):</label>
+            <input type="number" id="cbm-per-week" name="per_week" value="5000" min="0" step="500" style="width:100%;box-sizing:border-box;padding:.4rem .65rem;font-size:12.5px;font-weight:800;border:1.5px solid #0B1220;border-radius:.6rem;" />
+          </div>
+          <label id="cbm-tx-wrap" style="display:flex;align-items:center;gap:.35rem;font-size:11.5px;font-weight:700;color:#14532D;background:#F0FDF4;border:1.5px solid #86EF8C;padding:.42rem .6rem;border-radius:.6rem;cursor:pointer;margin:0;">
+            <input type="checkbox" name="record_tx" value="1" checked /> Catat Kas Masuk
+          </label>
+        </div>
+        <div style="margin-bottom:.7rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.3rem;">
+            <span style="font-size:11.5px;font-weight:800;color:#0B1220;">3. Pilih Siklus / Minggu:</span>
+            <div style="display:flex;gap:.3rem;">
+              <button type="button" id="cbm-wk-active" style="font-size:10.5px;font-weight:800;padding:.18rem .45rem;border:1px solid #0B1220;border-radius:999px;background:#F1F5F9;cursor:pointer;">M{activeWeek} Saja</button>
+              <button type="button" id="cbm-wk-all" style="font-size:10.5px;font-weight:800;padding:.18rem .45rem;border:1px solid #0B1220;border-radius:999px;background:#F1F5F9;cursor:pointer;">Semua (1-16)</button>
+              <button type="button" id="cbm-wk-clear" style="font-size:10.5px;font-weight:800;padding:.18rem .45rem;border:1px solid #CBD5E1;border-radius:999px;background:#FFFFFF;cursor:pointer;">Reset</button>
+            </div>
+          </div>
+          <div id="cbm-week-pills" style="display:flex;flex-wrap:wrap;gap:.32rem;"></div>
+        </div>
+        <div style="margin-bottom:.85rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.25rem;">
+            <span style="font-size:11.5px;font-weight:800;color:#0B1220;">4. Pilih Mahasiswa (<span id="cbm-st-count">0</span> dipilih):</span>
+            <button type="button" id="cbm-st-all" style="font-size:10.5px;font-weight:800;padding:.18rem .5rem;border:1px solid #0B1220;border-radius:999px;background:#E0F2FE;color:#0369A1;cursor:pointer;">Pilih Semua Mahasiswa</button>
+          </div>
+          <input type="text" id="cbm-st-filter" placeholder="Cari nama / NIM mahasiswa..." autocomplete="off" style="width:100%;box-sizing:border-box;padding:.35rem .6rem;font-size:12px;border:1.5px solid #0B1220;border-radius:.55rem;margin-bottom:.3rem;" />
+          <div id="cbm-st-list" style="max-height:155px;overflow-y:auto;overscroll-behavior:contain;border:1.5px solid #0B1220;border-radius:.6rem;background:#F8FAFC;"></div>
+        </div>
+        <div id="cbm-summary" style="font-size:11.5px;font-weight:800;color:#0B1220;background:#F1F5F9;padding:.45rem .65rem;border-radius:.6rem;margin-bottom:.75rem;"></div>
+        <div style="display:flex;gap:.5rem;">
+          <button type="button" onclick="document.getElementById('chk-bulk-modal').style.display='none';" class="btn btn-secondary" style="flex:1;padding:.46rem;font-size:12.5px;font-weight:800;border:1.5px solid #0B1220;border-radius:999px;background:#FFFFFF;cursor:pointer;">Tutup</button>
+          <button type="button" id="cbm-submit-btn" class="btn btn-primary" style="flex:1.4;padding:.46rem;font-size:12.5px;font-weight:900;border-radius:999px;background:#15803D;color:#FFFFFF;cursor:pointer;">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <script is:inline>
+  (function(){
+    var mode = "green";
+    var selWeeks = {};
+    var selStudents = {};
+    var allStudents = [];
+    var activeWk = Number((document.getElementById("week_pick") || {}).value || 1);
+    selWeeks[activeWk] = true;
+    function collectStudents() {
+      var rows = Array.prototype.slice.call(document.querySelectorAll("tr.chk-row"));
+      allStudents = rows.map(function(r) {
+        return {
+          id: r.getAttribute("data-student-id") || "",
+          name: (r.getAttribute("data-student-name") || (r.cells[1] ? r.cells[1].textContent : "")).trim(),
+          nim: (r.cells[2] ? r.cells[2].textContent : "").trim()
+        };
+      }).filter(function(x){ return !!x.id; });
+    }
+    function updateSummary() {
+      var wCount = Object.keys(selWeeks).filter(function(k){ return selWeeks[k]; }).length;
+      var sCount = Object.keys(selStudents).filter(function(k){ return selStudents[k]; }).length;
+      var perWk = Number((document.getElementById("cbm-per-week") || {}).value || 0);
+      var stCntEl = document.getElementById("cbm-st-count");
+      if (stCntEl) stCntEl.textContent = String(sCount);
+      var sumEl = document.getElementById("cbm-summary");
+      if (sumEl) {
+        var total = wCount * sCount * perWk;
+        var lbl = mode === "green" ? "Centang Hijau (Terpenuhi)" : "Tandai Merah (Kas Terlewat)";
+        sumEl.textContent = lbl + " | " + sCount + " mhs x " + wCount + " siklus @ Rp " + perWk.toLocaleString("id-ID") + " = Rp " + total.toLocaleString("id-ID");
+      }
+    }
+    function renderWeekPills() {
+      var wrap = document.getElementById("cbm-week-pills");
+      if (!wrap) return;
+      var arr = [];
+      for (var w = 1; w <= 16; w++) {
+        var on = !!selWeeks[w];
+        var bg = on ? (mode === "green" ? "#DCFCE7" : "#FFE4E6") : "#FFFFFF";
+        var col = on ? (mode === "green" ? "#14532D" : "#9F1239") : "#334155";
+        var bd = on ? (mode === "green" ? "#16A34A" : "#E11D48") : "#CBD5E1";
+        arr.push('<button type="button" data-cbm-wk="' + w + '" style="padding:.28rem .58rem;font-size:11.5px;font-weight:800;border-radius:999px;background:' + bg + ';color:' + col + ';border:1.5px solid ' + bd + ';cursor:pointer;">M' + w + '</button>');
+      }
+      wrap.innerHTML = arr.join("");
+      updateSummary();
+    }
+    function renderStudentList(qStr) {
+      var box = document.getElementById("cbm-st-list");
+      if (!box) return;
+      var q = (qStr || "").trim().toLowerCase();
+      var html = allStudents.map(function(st) {
+        if (q && st.name.toLowerCase().indexOf(q) === -1 && st.nim.toLowerCase().indexOf(q) === -1) return "";
+        var chk = !!selStudents[st.id];
+        var bg = chk ? (mode === "green" ? "#F0FDF4" : "#FFF1F2") : "#FFFFFF";
+        return '<label style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.4rem .6rem;font-size:12px;border-bottom:1px solid #E2E8F0;background:' + bg + ';cursor:pointer;margin:0;"><span style="display:flex;align-items:center;gap:.45rem;font-weight:700;color:#0B1220;"><input type="checkbox" data-cbm-sid="' + st.id + '" ' + (chk ? "checked" : "") + ' />' + st.name + '</span><span style="font-size:11px;color:#64748B;">' + st.nim + '</span></label>';
+      }).join("");
+      box.innerHTML = html || '<div style="padding:.5rem;font-size:12px;color:#64748B;">Mahasiswa tidak ditemukan</div>';
+      updateSummary();
+    }
+    function setMode(nextMode) {
+      mode = nextMode;
+      var gBtn = document.getElementById("cbm-mode-green");
+      var rBtn = document.getElementById("cbm-mode-red");
+      var subBtn = document.getElementById("cbm-submit-btn");
+      var txWrap = document.getElementById("cbm-tx-wrap");
+      var stInp = document.getElementById("cbm-target-status");
+      if (stInp) stInp.value = mode;
+      if (gBtn && rBtn) {
+        if (mode === "green") {
+          gBtn.style.border = "2px solid #15803D"; gBtn.style.background = "#DCFCE7"; gBtn.style.color = "#14532D";
+          rBtn.style.border = "1.5px solid #CBD5E1"; rBtn.style.background = "#FFFFFF"; rBtn.style.color = "#475569";
+        } else {
+          rBtn.style.border = "2px solid #BE123C"; rBtn.style.background = "#FFE4E6"; rBtn.style.color = "#9F1239";
+          gBtn.style.border = "1.5px solid #CBD5E1"; gBtn.style.background = "#FFFFFF"; gBtn.style.color = "#475569";
+        }
+      }
+      if (subBtn) subBtn.style.background = mode === "green" ? "#15803D" : "#BE123C";
+      if (txWrap) txWrap.style.display = mode === "green" ? "flex" : "none";
+      renderWeekPills();
+      renderStudentList((document.getElementById("cbm-st-filter") || {}).value || "");
+    }
+    document.addEventListener("click", function(ev){
+      if (ev.target && ev.target.closest && ev.target.closest("#open-chk-bulk-modal")) {
+        collectStudents();
+        setMode("green");
+        var m = document.getElementById("chk-bulk-modal");
+        if (m) m.style.display = "flex";
+        return;
+      }
+      if (ev.target && ev.target.closest && ev.target.closest("#cbm-mode-green")) { setMode("green"); return; }
+      if (ev.target && ev.target.closest && ev.target.closest("#cbm-mode-red")) { setMode("red"); return; }
+      var wkBtn = ev.target && ev.target.closest ? ev.target.closest("button[data-cbm-wk]") : null;
+      if (wkBtn) {
+        var w = Number(wkBtn.getAttribute("data-cbm-wk"));
+        selWeeks[w] = !selWeeks[w];
+        renderWeekPills();
+        return;
+      }
+      if (ev.target && ev.target.closest && ev.target.closest("#cbm-wk-active")) { selWeeks = {}; selWeeks[activeWk] = true; renderWeekPills(); return; }
+      if (ev.target && ev.target.closest && ev.target.closest("#cbm-wk-all")) { selWeeks = {}; for (var i = 1; i <= 16; i++) selWeeks[i] = true; renderWeekPills(); return; }
+      if (ev.target && ev.target.closest && ev.target.closest("#cbm-wk-clear")) { selWeeks = {}; renderWeekPills(); return; }
+      if (ev.target && ev.target.closest && ev.target.closest("#cbm-st-all")) {
+        var anyUnselected = allStudents.some(function(st){ return !selStudents[st.id]; });
+        selStudents = {};
+        if (anyUnselected) allStudents.forEach(function(st){ selStudents[st.id] = true; });
+        renderStudentList((document.getElementById("cbm-st-filter") || {}).value || "");
+        return;
+      }
+      if (ev.target && ev.target.closest && ev.target.closest("#cbm-submit-btn")) {
+        var wList = Object.keys(selWeeks).filter(function(k){ return selWeeks[k]; });
+        var sList = Object.keys(selStudents).filter(function(k){ return selStudents[k]; });
+        if (wList.length === 0) { alert("Pilih minimal 1 siklus/minggu terlebih dahulu."); return; }
+        if (sList.length === 0) { alert("Pilih minimal 1 mahasiswa terlebih dahulu."); return; }
+        document.getElementById("cbm-weeks").value = wList.join(",");
+        document.getElementById("cbm-student-ids").value = sList.join(",");
+        document.getElementById("cbm-form").submit();
+      }
+    });
+    document.addEventListener("change", function(ev){
+      if (ev.target && ev.target.matches && ev.target.matches("input[data-cbm-sid]")) {
+        var sid = ev.target.getAttribute("data-cbm-sid");
+        if (sid) { selStudents[sid] = ev.target.checked; updateSummary(); }
+      }
+    });
+    document.addEventListener("input", function(ev){
+      if (ev.target && ev.target.id === "cbm-st-filter") renderStudentList(ev.target.value);
+      if (ev.target && ev.target.id === "cbm-per-week") updateSummary();
+    });
   })();
   </script>
 </BaseLayout>
