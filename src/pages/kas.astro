@@ -669,8 +669,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
       </div>
     </div>
 
-    <div style="overflow-x:auto;">
-      <div id="chk-table-scroll" class="kas-table-scroll" style="max-height:380px;overflow:auto;scroll-behavior:smooth;"><table>
+    <div id="chk-table-scroll" style="display:block;width:100%;height:420px;max-height:420px;overflow-y:auto;overflow-x:auto;overscroll-behavior:contain;border:1.5px solid #E2E8F0;border-radius:.75rem;scroll-behavior:smooth;"><table style="width:100%;border-collapse:collapse;">
         <thead>
           <tr>
             <th>No</th>
@@ -728,8 +727,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
             );
           })}
         </tbody>
-      </table></div>
-    </div>
+      </table></div>>
   </div>
 
   <!-- Riwayat Kas Masuk & Kas Keluar -->
@@ -852,7 +850,9 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
 function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.getElementById("is_kas_rutin_toggle");const amt=document.getElementById("amount");if(!amt)return;let filledOnce=false;const onlyDigits=v=>[...String(v||"")].filter(ch=>ch>="0"&&ch<="9").join("");const isNonRutin=()=>tg?!tg.checked:false;const syncAttrs=()=>{if(isNonRutin()){amt.type="text";amt.inputMode="numeric";amt.removeAttribute("min");amt.removeAttribute("step");amt.placeholder="Ketik angka (misal: 2 -> 20000)";}else{amt.type="number";amt.min="500";amt.step="500";}};const resetAmt=()=>{filledOnce=false;amt.value="";amt.defaultValue="";syncAttrs();};const multiplyIfNeeded=()=>{if(!isNonRutin())return;const digits=onlyDigits(amt.value);if(!digits){filledOnce=false;return;}let head=digits;if(digits.endsWith("0000")&&digits.length>4){head=digits.slice(0,-4);}const n=Number(head);if(n>0&&n<1000){filledOnce=true;amt.value=String(n*10000);try{amt.setSelectionRange(head.length,head.length);}catch(_){}}};if(tg){tg.addEventListener("change",()=>{if(isNonRutin())resetAmt();else{filledOnce=false;syncAttrs();}});}amt.addEventListener("input",()=>{if(!isNonRutin())return;const digits=onlyDigits(amt.value);if(!digits){filledOnce=false;return;}multiplyIfNeeded();});amt.addEventListener("blur",multiplyIfNeeded);const frm=amt.closest("form");if(frm){frm.addEventListener("submit",multiplyIfNeeded,true);}syncAttrs();}initKasNominalMultiplier();
 </script>
 
-<style>.kas-table-scroll,.table-responsive,.kas-ledger-scroll,.ledger-scroll{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:auto!important;overflow-y:hidden!important;-webkit-overflow-scrolling:touch!important;touch-action:pan-x pan-y!important}.kas-table-scroll table,.table-responsive table,.kas-ledger-scroll table,.ledger-scroll table{width:max-content!important;min-width:100%!important}.card,.grid>div,.flex>div{min-width:0}@media (max-width:640px){.kas-table-scroll th,.kas-table-scroll td,.table-responsive th,.table-responsive td,.kas-ledger-scroll th,.kas-ledger-scroll td,.ledger-scroll th,.ledger-scroll td{padding:.5rem .45rem!important;font-size:12px;white-space:nowrap}}</style>
+<style>.kas-table-scroll,.table-responsive,.kas-ledger-scroll,.ledger-scroll{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:auto!important;overflow-y:hidden!important;-webkit-overflow-scrolling:touch!important;touch-action:pan-x pan-y!important}.kas-table-scroll table,.table-responsive table,.kas-ledger-scroll table,.ledger-scroll table{width:max-content!important;min-width:100%!important}.card,.grid>div,.flex>div{min-width:0}@media (max-width:640px){.kas-table-scroll th,.kas-table-scroll td,.table-responsive th,.table-responsive td,.kas-ledger-scroll th,.kas-ledger-scroll td,.ledger-scroll th,.ledger-scroll td{padding:.5rem .45rem!important;font-size:12px;white-space:nowrap}}  #chk-table-scroll { display:block !important; height:420px !important; max-height:420px !important; overflow-y:auto !important; overflow-x:auto !important; }
+  #chk-table-scroll thead th { position:sticky; top:0; z-index:5; background:#F8FAFC; box-shadow:0 1px 0 #CBD5E1; }
+</style>
 <section id="rekap-semester" data-kas-section="recap" class="card" style="margin-top:1.75rem;border:2px solid #0B1220;border-radius:1.25rem;padding:1.25rem;background:#FFFFFF;">
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;margin-bottom:1rem;padding-bottom:.85rem;border-bottom:1.5px solid #E2E8F0;">
     <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
