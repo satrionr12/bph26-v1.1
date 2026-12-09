@@ -384,6 +384,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;">
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;">
           <strong style="font-size:13.5px;color:#0B1220;">Kontrol Akses Ketua &amp; Kosma</strong>
+          <button type="button" onclick="const m=document.getElementById('access-help-modal');if(m)m.style.display='flex';" aria-label="Penjelasan Kontrol Akses" title="Penjelasan mekanisme fitur" style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;border:1.5px solid #0B1220;background:#FEF08A;color:#0B1220;font-size:12px;font-weight:900;cursor:pointer;line-height:1;">?</button>
           {((accReqs ?? []).filter((r:any)=>r.status==="pending").length > 0) && (
             <span style="padding:.16rem .6rem;font-size:11px;font-weight:800;border-radius:999px;background:#FFE4E6;color:#9F1239;border:1.5px solid #BE123C;">{(accReqs ?? []).filter((r:any)=>r.status==="pending").length} Permintaan Izin Masuk</span>
           )}
@@ -430,6 +431,23 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
           })}
         </div>
       )}
+    </div>
+  )}
+  {isTreasurer && (
+    <div id="access-help-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none;position:fixed;inset:0;z-index:10001;background:rgba(11,18,32,.55);align-items:center;justify-content:center;padding:1rem;">
+      <div style="max-width:560px;width:100%;max-height:85vh;overflow:auto;background:#FFFFFF;border:2.5px solid #0B1220;border-radius:1.15rem;padding:1.25rem;box-shadow:6px 6px 0 #0B1220;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.75rem;padding-bottom:.55rem;border-bottom:1.5px solid #E2E8F0;">
+          <strong style="font-size:14.5px;color:#0B1220;">Mekanisme Kontrol Akses Ketua &amp; Kosma</strong>
+          <button type="button" onclick="document.getElementById('access-help-modal').style.display='none';" class="btn btn-secondary" style="padding:.25rem .65rem;font-size:12px;">Tutup</button>
+        </div>
+        <div style="font-size:13px;color:#1E293B;line-height:1.6;display:flex;flex-direction:column;gap:.65rem;">
+          <p style="margin:0;">Perubahan dan atau olah data kas ditanggungjawabi dan diotoritasi penuh oleh bendahara. Karenanya, segala bentuk perubahan data di luar yang dilakukan bendahara memerlukan izin serta transparansi perubahan akan apa yang dirubah dan siapa yang merubahnya. Fitur izin akses ini hadir untuk menyamai consent antara bendahara dan pengurus di tingkat kelas maupun angkatan.</p>
+          <p style="margin:0;font-weight:800;color:#0B1220;">Bagaimana cara kerjanya?</p>
+          <div style="padding:.65rem .8rem;border:1.5px solid #CBD5E1;border-radius:.75rem;background:#F8FAFC;"><strong>Cara 1:</strong> Kosma atau ketua angkatan mengirim permintaan akses mode ubah data ke workspace bendahara lewat akunnya, kemudian bendahara memasukan kunci unik acak yang diberikan sistem, sebagai sandi verifikasi.</div>
+          <div style="padding:.65rem .8rem;border:1.5px solid #CBD5E1;border-radius:.75rem;background:#F8FAFC;"><strong>Cara 2:</strong> Menyalakan saklar ke <strong>"ON"</strong> sebagai persetujuan fast track.</div>
+          <p style="margin:0;font-size:12.5px;color:#334155;">Segala upaya ubah data, termasuk di dalamnya menambah, menghapus, dan mengedit data akan terekam dan tertampil di tombol <strong>"Riwayat Perubahan Eksternal"</strong>.</p>
+        </div>
+      </div>
     </div>
   )}
   {isTreasurer && (
