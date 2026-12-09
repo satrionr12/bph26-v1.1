@@ -659,9 +659,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
           <input type="text" id="chk-search-input" placeholder="Cari nama / NIM di checklist..." autocomplete="off" style="padding:.34rem .75rem;font-size:12px;border:1.5px solid #0B1220;border-radius:999px;min-width:210px;background:#FFFFFF;" />
           <div id="chk-search-drop" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#FFFFFF;border:1.5px solid #0B1220;border-radius:.75rem;max-height:185px;overflow-y:auto;z-index:50;box-shadow:0 6px 16px rgba(11,18,32,.14);"></div>
         </div>
-        {canManageKas && (
-          <button type="button" id="chk-open-popup-guide" class="btn btn-primary" style="padding:.34rem .78rem;font-size:12px;font-weight:800;border-radius:999px;cursor:pointer;">Mode Edit Ceklis</button>
-        )}
+
         <label for="week_pick" style="margin:0;">Lihat Minggu:</label>
         <select id="week_pick" style="width:auto;" onchange={`window.location.href='/kas?week=' + this.value + '&kelas=${activeClassScope}'`}>
           {Array.from({ length: 16 }, (_, i) => i + 1).map((w) => (
@@ -708,11 +706,9 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
                   )}
                 </td>
                 <td>
-                  {missedCount > 0 ? (
-                    <button type="button" class="rkp-unpaid-trigger" data-auto-edit="1" data-return-view="checklist" data-student-id={s.id} data-per-week={defaultPerWeek} data-student={s.full_name} data-nim={s.nim} data-weeks={missedWeeksArr.join(",")} data-amount={(missedCount * defaultPerWeek).toLocaleString("id-ID")} style="background:none;border:none;padding:0;color:#dc2626;font-weight:800;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:12.5px;">{missedCount} Minggu Terlewat</button>
-                  ) : (
-                    <strong style="color:#059669;">0 Minggu Terlewat (Terpenuhi)</strong>
-                  )}
+                  <strong style={`color:${missedCount > 0 ? '#dc2626' : '#059669'};`}>
+                    {missedCount} Minggu Terlewat
+                  </strong>
                 </td>
                 {canManageKas && (
                   <td>
@@ -725,9 +721,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
                         {isPaid ? 'Tandai Merah' : 'Centang Hijau'}
                       </button>
                     </form>
-                    {missedCount > 0 && (
-                      <button type="button" class="btn btn-secondary rkp-unpaid-trigger" data-auto-edit="1" data-return-view="checklist" data-student-id={s.id} data-per-week={defaultPerWeek} data-student={s.full_name} data-nim={s.nim} data-weeks={missedWeeksArr.join(",")} data-amount={(missedCount * defaultPerWeek).toLocaleString("id-ID")} style="margin-left:.35rem;padding:0.3rem 0.65rem;font-size:0.78rem;border:1.5px solid #0B1220;border-radius:999px;background:#DCFCE7;color:#14532D;font-weight:800;cursor:pointer;">Hijaukan Minggu</button>
-                    )}
+
                   </td>
                 )}
               </tr>
