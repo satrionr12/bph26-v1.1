@@ -50,7 +50,7 @@ export const GET: APIRoute = async ({ cookies, url, request }) => {
   const [{ data: students }, { data: records }, { data: txs }] = await Promise.all([
     db.from('profiles').select('id, nim, full_name, class_name, roles').order('nim', { ascending: true }),
     db.from('kas_weekly_records').select('*').order('week_number', { ascending: true }),
-    db.from('kas_transactions').select('*').order('tx_date', { ascending: false })
+    db.from('kas_transactions').select('*').is("deleted_at", null).order('tx_date', { ascending: false })
   ]);
 
   const filteredStudents = (students || []).filter((s: any) => {
