@@ -1039,11 +1039,15 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
       }
     }, true);
   })();</script>
-        <div id="unpaid-weeks-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none;position:fixed;inset:0;background:rgba(11,18,32,.55);z-index:9999;align-items:center;justify-content:center;padding:1rem;">
-    <div style="background:#FFFFFF;border:2.5px solid #0B1220;border-radius:1.15rem;max-width:450px;width:100%;padding:1.2rem;box-shadow:6px 6px 0 #0B1220;">
+            <div id="unpaid-weeks-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none;position:fixed;inset:0;background:rgba(11,18,32,.55);z-index:9999;align-items:center;justify-content:center;padding:1rem;">
+    <div style="background:#FFFFFF;border:2.5px solid #0B1220;border-radius:1.15rem;max-width:460px;width:100%;padding:1.2rem;box-shadow:6px 6px 0 #0B1220;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.45rem;">
         <strong id="uwm-title" style="font-size:14.5px;color:#0B1220;">Rincian Minggu Terlewat</strong>
         <button type="button" onclick="document.getElementById('unpaid-weeks-modal').style.display='none';" aria-label="Tutup" style="background:#F1F5F9;border:1.5px solid #0B1220;border-radius:.5rem;padding:.15rem .5rem;font-weight:900;cursor:pointer;">X</button>
+      </div>
+      <div id="uwm-student-selector-wrap" style="display:none;margin-bottom:.65rem;">
+        <label for="uwm-student-select" style="display:block;font-size:11.5px;font-weight:800;color:#0B1220;margin-bottom:.25rem;">Pilih Mahasiswa:</label>
+        <select id="uwm-student-select" style="width:100%;padding:.42rem .65rem;font-size:12.5px;border:1.5px solid #0B1220;border-radius:.65rem;background:#FFFFFF;font-weight:700;"></select>
       </div>
       <p id="uwm-sub" style="margin:0 0 .6rem;font-size:12px;color:#475569;"></p>
       <p id="uwm-hint" style="display:none;margin:0 0 .6rem;padding:.45rem .65rem;font-size:11.5px;font-weight:700;background:#F0FDF4;color:#166534;border:1.5px solid #86EF8C;border-radius:.65rem;">Klik minggu yang ingin dihapus hingga berubah hijau, lalu klik Perbarui Data.</p>
@@ -1081,36 +1085,73 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
         return '<button type="button" data-wk="' + w + '" style="padding:.32rem .68rem;font-size:11.5px;font-weight:800;border-radius:999px;background:' + bg + ';color:' + col + ';border:1.5px solid ' + bd + ';cursor:' + cur + ';">' + pref + 'Minggu ke-' + w + '</button>';
       }).join("");
     }
+    function openUnpaidModalFromTrigger(trig, forceEdit, showSelector) {
+      var modal = document.getElementById("unpaid-weeks-modal");
+      var title = document.getElementById("uwm-title");
+      var sub = document.getElementById("uwm-sub");
+      var hint = document.getElementById("uwm-hint");
+      var stIdInp = document.getElementById("uwm-student-id");
+      var perWkInp = document.getElementById("uwm-per-week");
+      var actBtn = document.getElementById("uwm-action-btn");
+      var selWrap = document.getElementById("uwm-student-selector-wrap");
+      var form = document.getElementById("uwm-form");
+      if (!modal || !title || !sub) return;
+      var autoEdit = forceEdit || (trig.getAttribute("data-auto-edit") === "1");
+      editMode = autoEdit;
+      selectedWeeks = {};
+      var name = trig.getAttribute("data-student") || "";
+      var nim = trig.getAttribute("data-nim") || "";
+      var amt = trig.getAttribute("data-amount") || "0";
+      var retView = trig.getAttribute("data-return-view") || "recap";
+      currentPerWeek = Number(trig.getAttribute("data-per-week") || 5000);
+      currentWeeks = (trig.getAttribute("data-weeks") || "").split(",").filter(Boolean);
+      if (stIdInp) stIdInp.value = trig.getAttribute("data-student-id") || "";
+      if (perWkInp) perWkInp.value = String(currentPerWeek);
+      if (form) form.action = retView === "checklist" ? "/kas?view=checklist" : "/kas?view=recap#rekap-semester";
+      if (hint) hint.style.display = autoEdit ? "block" : "none";
+      if (selWrap) selWrap.style.display = showSelector ? "block" : "none";
+      if (actBtn) {
+        actBtn.textContent = autoEdit ? "Perbarui Data" : "Hapus Minggu Terlewat";
+        actBtn.style.background = autoEdit ? "#15803D" : "";
+      }
+      title.textContent = name + " (" + nim + ")";
+      sub.textContent = "Total " + currentWeeks.length + " minggu terlewat | Nominal kas terlewat Rp " + amt;
+      renderWindowPills();
+      modal.style.display = "flex";
+    }
     document.addEventListener("click", function(ev){
+      var chkGuide = ev.target && ev.target.closest ? ev.target.closest("#chk-open-popup-guide") : null;
+      if (chkGuide) {
+        var chkTrigs = Array.prototype.slice.call(document.querySelectorAll("[data-kas-section=checklist] .rkp-unpaid-trigger"));
+        if (chkTrigs.length === 0) chkTrigs = Array.prototype.slice.call(document.querySelectorAll(".rkp-unpaid-trigger"));
+        if (chkTrigs.length === 0) {
+          alert("Semua mahasiswa sudah terpenuhi (0 minggu terlewat).");
+          return;
+        }
+        var sel = document.getElementById("uwm-student-select");
+        if (sel) {
+          var seenNims = {};
+          var uniq = [];
+          chkTrigs.forEach(function(t) {
+            var nm = t.getAttribute("data-nim") || "";
+            if (!seenNims[nm]) { seenNims[nm] = true; uniq.push(t); }
+          });
+          sel.innerHTML = uniq.map(function(t, i) {
+            return '<option value="' + i + '">' + (t.getAttribute("data-student") || "") + ' (' + (t.getAttribute("data-nim") || "") + ')</option>';
+          }).join("");
+          sel.onchange = function() {
+            var chosenTrig = uniq[Number(sel.value)];
+            if (chosenTrig) openUnpaidModalFromTrigger(chosenTrig, true, true);
+          };
+          openUnpaidModalFromTrigger(uniq[0], true, true);
+        } else {
+          openUnpaidModalFromTrigger(chkTrigs[0], true, false);
+        }
+        return;
+      }
       var trig = ev.target && ev.target.closest ? ev.target.closest(".rkp-unpaid-trigger") : null;
       if (trig) {
-        var modal = document.getElementById("unpaid-weeks-modal");
-        var title = document.getElementById("uwm-title");
-        var sub = document.getElementById("uwm-sub");
-        var hint = document.getElementById("uwm-hint");
-        var stIdInp = document.getElementById("uwm-student-id");
-        var perWkInp = document.getElementById("uwm-per-week");
-        var actBtn = document.getElementById("uwm-action-btn");
-        if (!modal || !title || !sub) return;
-        var autoEdit = trig.getAttribute("data-auto-edit") === "1";
-        editMode = autoEdit;
-        selectedWeeks = {};
-        var name = trig.getAttribute("data-student") || "";
-        var nim = trig.getAttribute("data-nim") || "";
-        var amt = trig.getAttribute("data-amount") || "0";
-        currentPerWeek = Number(trig.getAttribute("data-per-week") || 5000);
-        currentWeeks = (trig.getAttribute("data-weeks") || "").split(",").filter(Boolean);
-        if (stIdInp) stIdInp.value = trig.getAttribute("data-student-id") || "";
-        if (perWkInp) perWkInp.value = String(currentPerWeek);
-        if (hint) hint.style.display = autoEdit ? "block" : "none";
-        if (actBtn) {
-          actBtn.textContent = autoEdit ? "Perbarui Data" : "Hapus Minggu Terlewat";
-          actBtn.style.background = autoEdit ? "#15803D" : "";
-        }
-        title.textContent = name + " (" + nim + ")";
-        sub.textContent = "Total " + currentWeeks.length + " minggu terlewat | Nominal kas terlewat Rp " + amt;
-        renderWindowPills();
-        modal.style.display = "flex";
+        openUnpaidModalFromTrigger(trig, false, false);
         return;
       }
       var pill = ev.target && ev.target.closest ? ev.target.closest("#uwm-list button[data-wk]") : null;
@@ -1149,53 +1190,70 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
         }
       }
     });
-    var inp = document.getElementById("rkp-search-input");
-    var drop = document.getElementById("rkp-search-drop");
-    var wrap = document.getElementById("rkp-table-scroll");
-    if (inp && drop && wrap) {
-      var rows = Array.prototype.slice.call(document.querySelectorAll(".rkp-row"));
+    function bindTableSearch(inpId, dropId, wrapId, rowSelector, nameCellIdx, nimCellIdx) {
+      var inp = document.getElementById(inpId);
+      var drop = document.getElementById(dropId);
+      var wrap = document.getElementById(wrapId);
+      if (!inp || !drop || !wrap) return;
+      function getRows() {
+        return Array.prototype.slice.call(document.querySelectorAll(rowSelector));
+      }
       function jumpToRow(row) {
         if (!row) return;
         row.style.display = "";
-        wrap.scrollTo({ top: Math.max(0, row.offsetTop - 42), behavior: "smooth" });
+        var wrapRect = wrap.getBoundingClientRect();
+        var rowRect = row.getBoundingClientRect();
+        var targetTop = wrap.scrollTop + (rowRect.top - wrapRect.top) - 42;
+        wrap.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
         row.style.background = "#FEF08A";
-        setTimeout(function(){ row.style.background = ""; }, 2200);
+        row.style.outline = "2px solid #EA580C";
+        setTimeout(function(){ row.style.background = ""; row.style.outline = ""; }, 2600);
         drop.style.display = "none";
+      }
+      function findMatches(q) {
+        return getRows().filter(function(r){
+          var txt = (r.textContent || "").toLowerCase();
+          return txt.indexOf(q) !== -1;
+        });
       }
       inp.addEventListener("input", function(){
         var q = inp.value.trim().toLowerCase();
         if (!q) { drop.style.display = "none"; return; }
-        var matches = rows.filter(function(r){ return (r.dataset.name || "").indexOf(q) !== -1 || (r.dataset.nim || "").indexOf(q) !== -1; });
+        var matches = findMatches(q);
         if (matches.length === 0) {
           drop.innerHTML = '<div style="padding:.5rem .75rem;font-size:12px;color:#64748B;">Mahasiswa tidak ditemukan</div>';
           drop.style.display = "block";
           return;
         }
         drop.innerHTML = matches.slice(0, 8).map(function(r, i){
-          var lbl = (r.cells[0] && r.cells[0].textContent ? r.cells[0].textContent : "").trim();
-          return '<button type="button" data-match-idx="' + i + '" style="display:block;width:100%;text-align:left;padding:.45rem .75rem;font-size:12px;font-weight:700;background:#fff;border:none;border-bottom:1px solid #F1F5F9;cursor:pointer;">' + lbl + '</button>';
+          var n = (r.cells[nameCellIdx] && r.cells[nameCellIdx].textContent ? r.cells[nameCellIdx].textContent : "").trim();
+          var m = (nimCellIdx >= 0 && r.cells[nimCellIdx] && r.cells[nimCellIdx].textContent ? " (" + r.cells[nimCellIdx].textContent.trim() + ")" : "");
+          return '<button type="button" data-midx="' + i + '" style="display:block;width:100%;text-align:left;padding:.45rem .75rem;font-size:12px;font-weight:700;background:#fff;border:none;border-bottom:1px solid #F1F5F9;cursor:pointer;">' + n + m + '</button>';
         }).join("");
         drop.style.display = "block";
-        drop.querySelectorAll("button[data-match-idx]").forEach(function(b){
+        drop.querySelectorAll("button[data-midx]").forEach(function(b){
           b.addEventListener("click", function(){
-            var target = matches[Number(b.getAttribute("data-match-idx"))];
-            if (target) { inp.value = (target.cells[0].textContent || "").trim(); jumpToRow(target); }
+            var target = matches[Number(b.getAttribute("data-midx"))];
+            if (target) { inp.value = (target.cells[nameCellIdx].textContent || "").trim(); jumpToRow(target); }
           });
         });
-        if (matches.length === 1) jumpToRow(matches[0]);
+        jumpToRow(matches[0]);
       });
       inp.addEventListener("keydown", function(ev){
         if (ev.key === "Enter") {
           ev.preventDefault();
           var q = inp.value.trim().toLowerCase();
-          var first = rows.find(function(r){ return (r.dataset.name || "").indexOf(q) !== -1 || (r.dataset.nim || "").indexOf(q) !== -1; });
-          if (first) jumpToRow(first);
+          if (!q) return;
+          var matches = findMatches(q);
+          if (matches.length > 0) jumpToRow(matches[0]);
         }
       });
       document.addEventListener("click", function(ev){
         if (!inp.contains(ev.target) && !drop.contains(ev.target)) drop.style.display = "none";
       });
     }
+    bindTableSearch("chk-search-input", "chk-search-drop", "chk-table-scroll", "[data-kas-section=checklist] tbody tr", 1, 2);
+    bindTableSearch("rkp-search-input", "rkp-search-drop", "rkp-table-scroll", "[data-kas-section=recap] tbody tr", 0, -1);
   })();
   </script>
 </BaseLayout>
