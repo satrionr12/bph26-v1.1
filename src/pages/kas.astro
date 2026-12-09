@@ -202,7 +202,7 @@ if (Astro.request.method === 'POST' && canManageKas) {
         await supabase.from("kas_weekly_records").upsert({ student_id: studentId, week_number: wk, amount: perWeek, is_paid: true, paid_at: nowIso, recorded_by: profile.id }, { onConflict: "student_id,week_number" });
       }
       const totalPaid = unpaidWeeks.length * perWeek;
-      await supabase.from("kas_transactions").insert({ tx_type: "income", student_id: studentId, amount: totalPaid, category: "Pelunasan Rekap Akhir Semester", description: `Pelunasan ${unpaidWeeks.length} minggu (M${unpaidWeeks.join(", M")})`, tx_date: today, recorded_by: profile.id });
+      await supabase.from("kas_transactions").insert({ tx_type: "income", student_id: studentId, amount: totalPaid, category: "Kas Rutin", description: `Pelunasan ${unpaidWeeks.length} minggu (M${unpaidWeeks.join(", M")})`, tx_date: today, recorded_by: profile.id });
       return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}#rekap-semester`);
     }
   } else if (action === "tutup_buku_semester") {
@@ -888,7 +888,7 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
           <tr class="rkp-row" data-status={st.unpaid.length === 0 ? "paid" : "arrears"} data-name={String(st.full_name || "").toLowerCase()} data-nim={String(st.nim || "").toLowerCase()} style="border-top:1px solid #E2E8F0;transition:background .25s;">
             <td style="padding:.5rem .7rem;font-weight:700;">{st.nim} · {st.full_name}</td>
             <td style="padding:.5rem .7rem;">{st.paidCount}/{targetWeeks} mgg</td>
-            <td style="padding:.5rem .7rem;">{st.unpaid.length === 0 ? <span style="color:#15803D;font-weight:800;">Lunas Penuh</span> : <span style="color:#BE123C;font-weight:700;"><button type="button" class="rkp-unpaid-trigger" data-student={st.full_name} data-nim={st.nim} data-weeks={st.unpaid.join(",")} data-amount={st.arrearsAmount.toLocaleString("id-ID")} style="background:none;border:none;padding:0;color:#BE123C;font-weight:800;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:12px;">{st.unpaid.length} minggu terlewat</button> · Rp {st.arrearsAmount.toLocaleString("id-ID")}</span>}</td>
+            <td style="padding:.5rem .7rem;">{st.unpaid.length === 0 ? <span style="color:#15803D;font-weight:800;">Lunas Penuh</span> : <span style="color:#BE123C;font-weight:700;"><button type="button" class="rkp-unpaid-trigger" data-student-id={st.id} data-per-week={st.unpaid.length > 0 ? Math.round(st.arrearsAmount / st.unpaid.length) : 5000} data-student={st.full_name} data-nim={st.nim} data-weeks={st.unpaid.join(",")} data-amount={st.arrearsAmount.toLocaleString("id-ID")} style="background:none;border:none;padding:0;color:#BE123C;font-weight:800;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:12px;">{st.unpaid.length} minggu terlewat</button> · Rp {st.arrearsAmount.toLocaleString("id-ID")}</span>}</td>
             <td style="padding:.5rem .7rem;text-align:right;">
               {canManageKas && st.unpaid.length > 0 && (
                 <form method="POST" style="display:inline;">
@@ -1030,37 +1030,114 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
       }
     }, true);
   })();</script>
-    <div id="unpaid-weeks-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none;position:fixed;inset:0;background:rgba(11,18,32,.55);z-index:9999;align-items:center;justify-content:center;padding:1rem;">
-    <div style="background:#FFFFFF;border:2.5px solid #0B1220;border-radius:1.15rem;max-width:420px;width:100%;padding:1.2rem;box-shadow:6px 6px 0 #0B1220;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.5rem;">
+      <div id="unpaid-weeks-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none;position:fixed;inset:0;background:rgba(11,18,32,.55);z-index:9999;align-items:center;justify-content:center;padding:1rem;">
+    <div style="background:#FFFFFF;border:2.5px solid #0B1220;border-radius:1.15rem;max-width:450px;width:100%;padding:1.2rem;box-shadow:6px 6px 0 #0B1220;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.45rem;">
         <strong id="uwm-title" style="font-size:14.5px;color:#0B1220;">Rincian Minggu Terlewat</strong>
-        <button type="button" onclick="document.getElementById('unpaid-weeks-modal').style.display='none';" aria-label="Tutup" style="background:#F1F5F9;border:1.5px solid #0B1220;border-radius:.5rem;padding:.15rpx .5rem;font-weight:900;cursor:pointer;">✕</button>
+        <button type="button" onclick="document.getElementById('unpaid-weeks-modal').style.display='none';" aria-label="Tutup" style="background:#F1F5F9;border:1.5px solid #0B1220;border-radius:.5rem;padding:.15rem .5rem;font-weight:900;cursor:pointer;">✕</button>
       </div>
-      <p id="uwm-sub" style="margin:0 0 .75rem;font-size:12px;color:#475569;"></p>
+      <p id="uwm-sub" style="margin:0 0 .6rem;font-size:12px;color:#475569;"></p>
+      <p id="uwm-hint" style="display:none;margin:0 0 .6rem;padding:.45rem .65rem;font-size:11.5px;font-weight:700;background:#F0FDF4;color:#166534;border:1.5px solid #86EF8C;border-radius:.65rem;">Klik minggu yang ingin dihapus hingga berubah hijau, lalu klik Perbarui Data.</p>
       <div id="uwm-list" style="display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem;"></div>
-      <button type="button" onclick="document.getElementById('unpaid-weeks-modal').style.display='none';" class="btn btn-primary" style="width:100%;padding:.45rem;font-size:12.5px;font-weight:800;border-radius:999px;">Tutup</button>
+      <form id="uwm-form" method="POST" action="/kas?view=recap#rekap-semester" style="margin:0;">
+        <input type="hidden" name="action" value="lunasi_sisa_semester" />
+        <input type="hidden" id="uwm-student-id" name="student_id" value="" />
+        <input type="hidden" id="uwm-unpaid-weeks" name="unpaid_weeks" value="" />
+        <input type="hidden" id="uwm-per-week" name="per_week" value="5000" />
+        <div style="display:flex;gap:.55rem;justify-content:center;">
+          <button type="button" onclick="document.getElementById('unpaid-weeks-modal').style.display='none';" class="btn btn-secondary" style="flex:1;padding:.48rem;font-size:12.5px;font-weight:800;border:1.5px solid #0B1220;border-radius:999px;background:#FFFFFF;color:#0B1220;cursor:pointer;">Tutup</button>
+          {canManageKas && (
+            <button type="button" id="uwm-action-btn" class="btn btn-primary" style="flex:1.35;padding:.48rem;font-size:12.5px;font-weight:900;border-radius:999px;cursor:pointer;">Hapus Minggu Terlewat</button>
+          )}
+        </div>
+      </form>
     </div>
   </div>
   <script is:inline>
   (function(){
-    document.addEventListener("click", function(ev){
-      var btn = ev.target && ev.target.closest ? ev.target.closest(".rkp-unpaid-trigger") : null;
-      if (!btn) return;
-      var modal = document.getElementById("repaid-weeks-modal") || document.getElementById("unpaid-weeks-modal");
-      var title = document.getElementById("uwm-title");
-      var sub = document.getElementById("uwm-sub");
+    var editMode = false;
+    var selectedWeeks = {};
+    var currentPerWeek = 5000;
+    var currentWeeks = [];
+    function renderWindowPills() {
       var list = document.getElementById("uwm-list");
-      if (!modal || !title || !sub || !list) return;
-      var name = btn.getAttribute("data-student") || "";
-      var nim = btn.getAttribute("data-nim") || "";
-      var amt = btn.getAttribute("data-amount") || "0";
-      var weeks = (btn.getAttribute("data-weeks") || "").split(",").filter(Boolean);
-      title.textContent = name + " (" + nim + ")";
-      sub.textContent = "Total " + weeks.length + " minggu terlewat · Nominal tunggakan Rp " + amt;
-      list.innerHTML = weeks.map(function(w){
-        return '<span style="padding:.26rem .62rem;font-size:11.5px;font-weight:800;border-radius:999px;background:#FFE4E6;color:#9F1239;border:1.5px solid #BE12CC;">Minggu ke-' + w + '</span>';
+      if (!list) return;
+      list.innerHTML = currentWeeks.map(function(w){
+        var isGreen = !!selectedWeeks[w];
+        var bg = isGreen ? "#DCFCE7" : "#FFE4E6";
+        var col = isGreen ? "#14532D" : "#9F1239";
+        var bd = isGreen ? "#16A34A" : "#BE12CC";
+        var pref = isGreen ? "✓ " : "";
+        var cur = editMode ? "pointer" : "default";
+        return '<button type="button" data-wk="' + w + '" style="padding:.32rem .68rem;font-size:11.5px;font-weight:800;border-radius:999px;background:' + bg + ';color:' + col + ';border:1.5px solid ' + bd + ';cursor:' + cur + ';">' + pref + 'Minggu ke-' + w + '</button>';
       }).join("");
-      modal.style.display = "flex";
+    }
+    document.addEventListener("click", function(ev){
+      var trig = ev.target && ev.target.closest ? ev.target.closest(".rkp-unpaid-trigger") : null;
+      if (trig) {
+        var modal = document.getElementById("unpaid-weeks-modal");
+        var title = document.getElementById("uwm-title");
+        var sub = document.getElementById("uwm-sub");
+        var hint = document.getElementById("uwm-hint");
+        var stIdInp = document.getElementById("uwm-student-id");
+        var perWkInp = document.getElementById("uwm-per-week");
+        var actBtn = document.getElentById("uwm-action-btn");
+        if (!modal || !title || !sub) return;
+        editMode = false;
+        selectedWeeks = {};
+        var name = trig.getAttribute("data-student") || "";
+        var nim = trig.getAttribute("data-nim") || "";
+        var amt = trig.getAttribute("data-amount") || "0";
+        currentPerWeek = Number(trig.getAttribute("data-per-week") || 5000);
+        currentWeeks = (trig.getAttribute("data-weeks") || "").split(",").filter(Boolean);
+        if (stIdInp) stIdInp.value = trig.getAttribute("data-student-id") || "";
+        if (perWkInp) perWkInp.value = String(currentPerWeek);
+        if (hint) hint.style.display = "none";
+        if (actBtn) {
+          actBtn.textContent = "Hapus Minggu Terlewat";
+          actBtn.style.background = "";
+        }
+        title.textContent = name + " (" + nim + ")";
+        sub.textContent = "Total " + currentWeeks.length + " minggu terlewat · Nominal tunggakan Rp " + amt;
+        renderWindowPills();
+        modal.style.display = "flex";
+        return;
+      }
+      var pill = ev.target && ev.target.closest ? ev.target.closest("#uwm-list button[data-wk]") : null;
+      if (pill && editMode) {
+        var wk = pill.getAttribute("data-wk");
+        if (wk) {
+          selectedWeeks[wk] = !selectedWeeks[wk];
+          renderWindowPills();
+          var cnt = Object.keys(selectedWeeks).filter(function(k){ return selectedWeeks[k]; }).length;
+          var actBtn2 = document.getElementById("uwm-action-btn");
+          if (actBtn2) actBtn2.textContent = cnt > 0 ? "Perbarui Data (" + cnt + " minggu · Rp " + (cnt * currentPerWeek).toLocaleString("id-ID") + ")" : "Perbarui Data";
+        }
+        return;
+      }
+      var act = ev.target && ev.target.closest ? ev.target.closest("#uwm-action-btn") : null;
+      if (act) {
+        if (!editMode) {
+          editMode = true;
+          var hint2 = document.getElementById("uwm-hint");
+          if (hint2) hint2.style.display = "block";
+          act.textContent = "Perbarui Data";
+          act.style.background = "#15803D";
+          renderWindowPills();
+          return;
+        }
+        var chosen = Object.keys(selectedWeeks).filter(function(k){ return selectedWeeks[k]; });
+        if (chosen.length === 0) {
+          alert("Pilih minimal 1 minggu terlewat yang ingin dihapus (hijaukan) terlebih dahulu.");
+          return;
+        }
+        var wkInp = document.getElementById("uwm-unpaid-weeks");
+        var form = document.getElementById("uwm-form");
+        if (wkInp && form) {
+          wkInp.value = chosen.join(",");
+          form.submit();
+        }
+      }
     });
     var inp = document.getElementById("rkp-search-input");
     var drop = document.getElementById("rkp-search-drop");
