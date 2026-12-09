@@ -361,7 +361,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
       {!canManageKas ? (
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;">
           <div>
-            <span style="padding:.16rem .55rem;font-size:11px;font-weight:800;border-radius:999px;background:#FEF3C7;color:#92400E;border:1.5px solid #0B1220;">MODE READ-ONLY ({externalRoleLabel})</span>
+            <span style="padding:.16rem .55rem;font-size:11px;font-weight:800;border-radius:999px;background:#FEF3C7;color:#92400E;border:1.5px solid #0B1220;">MODE READ-ONLY ({externalRoleLabel})</span> <button type="button" id="ext-access-help-btn" onclick="const m=document.getElementById('ext-access-help-modal');if(m)m.style.display='flex';" aria-label="Penjelasan Izin Akses Ketua dan Kosma" title="Cara kerja izin akses & Key Acak" style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:.35rem;border-radius:999px;border:1.5px solid #0B1220;background:#FEF08A;color:#0B1220;font-size:12px;font-weight:900;cursor:pointer;vertical-align:middle;">?</button>
             <p style="margin:.35rem 0 0;font-size:12.5px;color:#334155;">Anda berada dalam mode baca. Ajukan izin ke Bendahara atau masukkan <strong>Key Acak</strong> untuk membuka mode ubah data sementara.</p>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;">
@@ -379,7 +379,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
         </div>
       ) : (
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;">
-          <div style="font-size:12.5px;font-weight:800;color:#14532D;">Mode Ubah Data Aktif ({externalRoleLabel}) · {fastTrackOn ? "Jalur Fast Track Bendahara ON" : `Berlaku hingga ${new Date(activeGrantExpiresAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} WIB`}</div>
+          <div style="font-size:12.5px;font-weight:800;color:#14532D;">Mode Ubah Data Aktif ({externalRoleLabel}) <button type="button" id="ext-access-help-btn-2" onclick="const m=document.getElementById('ext-access-help-modal');if(m)m.style.display='flex';" aria-label="Penjelasan Izin Akses" title="Cara kerja izin akses" style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:.3rem;border-radius:999px;border:1.5px solid #0B1220;background:#FEF08A;color:#0B1220;font-size:11px;font-weight:900;cursor:pointer;vertical-align:middle;">?</button> · {fastTrackOn ? "Jalur Fast Track Bendahara ON" : `Berlaku hingga ${new Date(activeGrantExpiresAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} WIB`}</div>
           <small style="color:#475569;font-weight:700;">Semua perubahan tercatat otomatis di Riwayat Perubahan Eksternal Bendahara.</small>
         </div>
       )}
@@ -908,6 +908,54 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
     </form>
   )}
   <script id="rekap-audit-json" type="application/json" set:html={JSON.stringify({ students: students.map((st:any)=>({ id: st.id, nim: st.nim, full_name: st.full_name, paidWeeks: (weeklyRows ?? []).filter((w:any)=>String(w.student_id)===String(st.id)&&w.is_paid).map((w:any)=>Number(w.week_number)) })), canManage: canManageKas })} ></script><script>(function(){const q=String.fromCharCode(34),bom=String.fromCharCode(65279),nl=String.fromCharCode(10),sec=document.getElementById("rekap-semester");if(!sec)return;let raw={students:[],canManage:false};try{raw=JSON.parse(document.getElementById("rekap-audit-json")?.textContent||"{}");}catch(_){}const tw=document.getElementById("target-weeks-sel"),sel=document.getElementById("rekap-sem-sel"),hid=document.getElementById("tb-sem-val");if(sel&&hid)sel.onchange=()=>{hid.value=sel.value;};let curFlt="all";function renderTargetWeeks(n){n=Math.min(16,Math.max(1,Number(n||16)));const badge=sec.querySelector("span");if(badge&&badge.textContent.includes("AKTIF BERJALAN"))badge.textContent="AKTIF BERJALAN ("+n+" MINGGU)";const wks=Array.from({length:n},(_,i)=>i+1);let totalPaid=0,arrearsCnt=0;const tbody=sec.querySelector("tbody");if(tbody)tbody.innerHTML="";raw.students.forEach(st=>{const pSet=new Set((st.paidWeeks||[]).filter(w=>w>=1&&w<=n));const unpaid=wks.filter(w=>!pSet.has(w));const paidCnt=n-unpaid.length;totalPaid+=paidCnt;if(unpaid.length>0)arrearsCnt++;if(!tbody)return;const tr=document.createElement("tr");tr.className="rkp-row";tr.dataset.status=unpaid.length===0?"paid":"arrears";tr.style.borderTop="1px solid #E2E8F0";tr.style.display=(curFlt==="all"||tr.dataset.status===curFlt)?"":"none";const amt=(unpaid.length*5000).toLocaleString("id-ID");const detHtml=unpaid.length===0?"<span style=color:#15803D;font-weight:800>Lunas Penuh</span>":"<span style=color:#BE123C;font-weight:700>Kurang "+unpaid.length+" mgg (M"+unpaid.join(", M")+") · Rp "+amt+"</span>";const actHtml=(raw.canManage&&unpaid.length>0)?"<form method=POST style=display:inline><input type=hidden name=action value=lunasi_sisa_semester><input type=hidden name=student_id value="+st.id+"><input type=hidden name=unpaid_weeks value="+unpaid.join(",")+"><button type=submit class='btn btn-primary' style=padding:.24rem+.6rem;font-size:11px;border-radius:999px>Lunasi Sisa</button></form>":"";tr.innerHTML="<td style=padding:.5rem+.7rem;font-weight:700>"+st.nim+" · "+st.full_name+"</td><td style=padding:.5rem+.7rem>"+paidCnt+"/"+n+" mgg</td><td style=padding:.5rem+.7rem>"+detHtml+"</td><td style=padding:.5rem+.7rem;text-align:right>"+actHtml+"</td>";tbody.appendChild(tr);});const totTarget=raw.students.length*n;const pct=totTarget>0?Math.round((totalPaid/totTarget)*100):0;const kpBox=[...sec.querySelectorAll("small")].find(el=>el.textContent.includes("Ketepatan Bayar"))?.nextElementSibling;if(kpBox)kpBox.textContent=pct+"% ("+totalPaid+"/"+totTarget+" mgg)";const bPaid=sec.querySelector(".rkp-flt[data-flt=paid]");if(bPaid)bPaid.textContent="Lunas "+n+" Minggu ("+(raw.students.length-arrearsCnt)+")";const bArr=sec.querySelector(".rkp-flt[data-flt=arrears]");if(bArr)bArr.textContent="Ada Tunggakan ("+arrearsCnt+")";}if(tw){const u=new URL(location.href),sv=u.searchParams.get("target_weeks")||localStorage.getItem("bph_kas_target_weeks");if(sv&&Number(sv)>=1&&Number(sv)<=16){tw.value=String(Number(sv));renderTargetWeeks(Number(sv));}tw.addEventListener("change",()=>{const v=Number(tw.value||16);localStorage.setItem("bph_kas_target_weeks",String(v));const nu=new URL(location.href);nu.searchParams.set("target_weeks",String(v));history.replaceState(null,"",nu.toString());renderTargetWeeks(v);});}sec.querySelectorAll(".rkp-flt").forEach(btn=>btn.addEventListener("click",()=>{curFlt=btn.dataset.flt;sec.querySelectorAll(".rkp-flt").forEach(b=>{b.style.background=b===btn?"#0B1220":"";b.style.color=b===btn?"#fff":"";});sec.querySelectorAll(".rkp-row").forEach(tr=>{tr.style.display=(curFlt==="all"||tr.dataset.status===curFlt)?"":"none";});}));const exp=document.getElementById("btn-export-lpj");if(exp)exp.addEventListener("click",()=>{const rows=["NIM,Nama,Progres Minggu,Status/Tunggakan"];sec.querySelectorAll(".rkp-row").forEach(tr=>{const tds=[...tr.querySelectorAll("td")].slice(0,3).map(td=>q+(td.innerText||"").split(q).join("'").trim()+q);rows.push(tds.join(","));});const blob=new Blob([bom+rows.join(nl)],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="rekap-lpj-semester.csv";a.click();});})();</script></section>
+  {isExternalActor && (
+    <div id="ext-access-help-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none;position:fixed;inset:0;background:rgba(11,18,32,.55);z-index:9998;align-items:center;justify-content:center;padding:1rem;">
+      <div style="background:#FFFFFF;border:2.5px solid #0B1220;border-radius:1.15rem;max-width:460px;width:100%;padding:1.25rem;box-shadow:6px 6px 0 #0B1220;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.65rem;">
+          <strong style="font-size:15px;color:#0B1220;">Panduan Izin Akses Ketua &amp; Kosma</strong>
+          <button type="button" onclick="document.getElementById('ext-access-help-modal').style.display='none';" aria-label="Tutup" style="background:#F1F5F9;border:1.5px solid #0B1220;border-radius:.5rem;padding:.15rem .5rem;font-weight:900;cursor:pointer;">×</button>
+        </div>
+        <ul style="margin:0 0 1rem;padding-left:1.15rem;font-size:12.5px;line-height:1.55;color:#334155;display:grid;gap:.4rem;">
+          <li><strong>Mode Read-Only:</strong> Secara default, Ketua Angkatan &amp; Kosma dapat memantau seluruh buku kas, checklist mingguan, dan rekap LPJ tanpa mengubah data.</li>
+          <li><strong>Minta Izin Akses:</strong> Kirim permohonan ke Bendahara Kelas untuk membuka kunci edit sementara.</li>
+          <li><strong>Key Acak (1x Pakai / Waktu Terbatas):</strong> Masukkan kode key yang diberikan Bendahara untuk langsung mengaktifkan mode ubah data.</li>
+          <li><strong>Audit Otomatis:</strong> Setiap perubahan selama sesi izin tercatat otomatis di log audit Bendahara.</li>
+        </ul>
+        <button type="button" onclick="document.getElementById('ext-access-help-modal').style.display='none';" class="btn btn-primary" style="width:100%;padding:.48rem;font-size:12.5px;font-weight:800;border-radius:999px;">Mengerti</button>
+      </div>
+    </div>
+  )}
+  {isTreasurer && (
+    <div id="treasurer-welcome-modal" style="display:none;position:fixed;inset:0;background:rgba(11,18,32,.6);z-index:9999;align-items:center;justify-content:center;padding:1rem;">
+      <div style="background:#FFFFFF;border:2.5px solid #0B1220;border-radius:1.25rem;max-width:520px;width:100%;padding:1.35rem;box-shadow:7px 7px 0 #0B1220;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;margin-bottom:.75rem;">
+          <div>
+            <span style="display:inline-block;padding:.18rem .6rem;font-size:11px;font-weight:900;border-radius:999px;background:#DCFCE7;color:#14532D;border:1.5px solid #0B1220;margin-bottom:.35rem;">WORKSPACE BENDAHARA KELAS {activeClassScope}</span>
+            <h3 style="margin:0;font-size:1.12rem;font-weight:900;color:#0B1220;">Halo, {user?.full_name || "Bendahara"}! Selamat Datang</h3>
+          </div>
+          <button type="button" id="tw-close-x" aria-label="Tutup Pop-up" style="background:#F1F5F9;border:1.5px solid #0B1220;border-radius:.6rem;padding:.2rem .55rem;font-size:14px;font-weight:900;cursor:pointer;">✕</button>
+        </div>
+        <p style="margin:0 0 .75rem;font-size:12.5px;line-height:1.5;color:#334155;">Hak akses workspace ini dikonfigurasi khusus untuk pengurus BPH terdaftar. Apabila menemukan kendala atau bug pada sistem, segera laporkan ke Ketua Angkatan.</p>
+        <div style="background:#F8FAFC;border:1.5px solid #CBD5E1;border-radius:.85rem;padding:.8rem .95rem;margin-bottom:.95rem;">
+          <div style="font-size:12px;font-weight:900;color:#0B1220;margin-bottom:.4rem;">Pembaruan Fitur Workspace Kas:</div>
+          <ul style="margin:0;padding-left:1.1rem;font-size:12px;line-height:1.5;color:#1E293B;display:grid;gap:.3rem;">
+            <li><strong>Navigasi 4 Tab Terpisah:</strong> Input &amp; Buku Kas, Checklist Mingguan, Recap &amp; Closebook Semester, serta Kontrol Izin Akses.</li>
+            <li><strong>Pencarian Cepat Mahasiswa:</strong> Ketik nama atau 2 digit terakhir NIM dengan kalkulasi otomatis siklus minggu rutin.</li>
+            <li><strong>Rekap LPJ &amp; Tutup Buku:</strong> Unduh rekap .csv per semester, pelunasan sisa tunggakan, dan carry-over saldo otomatis.</li>
+            <li><strong>Kontrol Akses Ketua &amp; Kosma:</strong> Persetujuan izin edit sementara, generator Key Acak, &amp; log riwayat perubahan eksternal.</li>
+          </ul>
+        </div>
+        <label style="display:flex;align-items:center;gap:.45rem;font-size:12px;font-weight:700;color:#334155;margin-bottom:.85rem;cursor:pointer;user-select:none;">
+          <input type="checkbox" id="tw-dont-show" style="width:15px;height:15px;accent-color:#0B1220;cursor:pointer;" />
+          <span>Jangan tampilkan lagi di perangkat ini</span>
+        </label>
+        <div style="display:flex;gap:.5rem;justify-content:flex-end;">
+          <button type="button" id="tw-btn-tutup" class="btn btn-secondary" style="padding:.45rem .95rem;font-size:12.5px;font-weight:800;border:1.5px solid #0B1220;border-radius:999px;background:#FFFFFF;color:#0B1220;cursor:pointer;">Tutup</button>
+          <button type="button" id="tw-btn-mengerti" class="btn btn-primary" style="padding:.45rem 1.15rem;font-size:12.5px;font-weight:900;border-radius:999px;">Mengerti</button>
+        </div>
+      </div>
+    </div>
+  )}
 <script>(function(){
     const valid = ["input", "checklist", "recap", "akses"];
     function setKasView(v, pushUrl) {
@@ -934,6 +982,34 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
     if (initU.searchParams.get("req_sent") || initU.searchParams.get("key_ok") || initU.searchParams.get("key_err") || initU.searchParams.get("ft_updated")) initV = "akses";
     setKasView(initV, false);
     document.querySelectorAll(".kas-tab-btn").forEach(btn => btn.addEventListener("click", () => setKasView(btn.getAttribute("data-view") || "input", true)));
+
+    // Pop-up Greetings & Pembaruan Fitur Bendahara A & B
+    const twModal = document.getElementById("treasurer-welcome-modal");
+    if (twModal) {
+      const storageKey = "bph26_kas_treasurer_welcome_dismissed_v1";
+      const isDismissed = localStorage.getItem(storageKey) === "1";
+      if (!isDismissed) {
+        twModal.style.display = "flex";
+      }
+      const closeWelcome = () => {
+        const chk = document.getElementById("tw-dont-show");
+        if (chk && chk.checked) {
+          localStorage.setItem(storageKey, "1");
+        }
+        twModal.style.display = "none";
+        if (initU.searchParams.has("welcome_bph")) {
+          const cleanU = new URL(location.href);
+          cleanU.searchParams.delete("welcome_bph");
+          history.replaceState(null, "", cleanU.toString());
+        }
+      };
+      ["tw-close-x", "tw-btn-tutup", "tw-btn-mengerti"].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.addEventListener("click", closeWelcome);
+      });
+      twModal.addEventListener("click", ev => { if (ev.target === twModal) closeWelcome(); });
+    }
+
     document.addEventListener("submit", ev => {
       const f = ev.target;
       if (f && f.tagName === "FORM" && String(f.method || "").toUpperCase() === "POST") {
