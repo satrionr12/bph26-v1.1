@@ -143,7 +143,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
           </tbody></table></div>
         </div>
         <div style="grid-column:1 / -1; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.65rem;">
-          <button type="button" id="btn-refresh-preview" class="btn btn-secondary" style="border:1.5px solid #0B1220; border-radius:999px; font-weight:800;">Perbarui Pratinjau</button><button type="button" class="btn btn-secondary btn-inline-ttd" data-id={l.id} data-notes={l.body_notes ?? ''} style="padding:0.25rem 0.55rem; font-size:11px; font-weight:800; border:1.5px solid #0284C7; background:#E0F2FE; color:#0369A1; border-radius:999px;">Link TTD Pejabat</button>
+          <button type="button" id="btn-refresh-preview" class="btn btn-secondary" style="border:1.5px solid #0B1220; border-radius:999px; font-weight:800;">Perbarui Pratinjau</button><button type="button" class="btn btn-secondary btn-inline-ttd" data-id={l.id} style="padding:0.25rem 0.55rem; font-size:11px; font-weight:800; border:1.5px solid #0284C7; background:#E0F2FE; color:#0369A1; border-radius:999px;">Link TTD Pejabat</button>
           <button type="submit" class="btn btn-primary" style="border-radius:999px; font-weight:900;">Simpan Surat ke Arsip</button>
         </div>
       </form>
@@ -426,6 +426,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
     });
     var mDoc = document.getElementById("arc-modal-dl-doc"); if (mDoc) mDoc.addEventListener("click", function(){ if (!activeArcSrcBtn) return; if (activeArcSrcBtn.classList.contains("btn-pv-ntl-arc")) { var nt = (activeArcSrcBtn.getAttribute("data-notes") || "").replace(/\n/g, '<br/>'); var nh = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body style="font-family:Calibri,sans-serif;">' + nt + '</body></html>'; var nb = new Blob(['\ufeff', nh], { type: "application/msword" }); var na = document.createElement("a"); na.href = URL.createObjectURL(nb); na.download = (activeArcSrcBtn.getAttribute("data-ref") || "Arsip_Notulensi").replace(/[^a-zA-Z0-9_-]/g, "_") + ".doc"; na.click(); } else { var h = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body>' + buildArcHtml(activeArcSrcBtn) + '</body></html>'; var b = new Blob(['\ufeff', h], { type: "application/msword" }); var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = (activeArcSrcBtn.getAttribute("data-ref") || "Arsip_Surat").replace(/[^a-zA-Z0-9_-]/g, "_") + ".doc"; a.click(); } });
     var mPdf = document.getElementById("arc-modal-dl-pdf"); if (mPdf) mPdf.addEventListener("click", function(){ if (!activeArcSrcBtn) return; var w = window.open("", "_blank"); if (w) { w.document.write('<html><head><title>Cetak Surat Arsip</title><style>@page{margin:1.8cm 2cm;}</style></head><body>' + buildArcHtml(activeArcSrcBtn) + '</body></html>'); w.document.close(); setTimeout(function(){ w.focus(); w.print(); }, 350); } });
+  })();
     document.addEventListener("click", async function(ev){
       var ib = ev.target && ev.target.closest ? ev.target.closest(".btn-inline-ttd") : null;
       if (!ib) return;
@@ -446,6 +447,5 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
         } else { alert((js && js.error) || "Gagal membuat link"); ib.textContent = "Link TTD Pejabat"; }
       } catch (e) { alert(String(e)); ib.textContent = "Link TTD Pejabat"; }
     });
-  })();
   </script>
 </BaseLayout>
