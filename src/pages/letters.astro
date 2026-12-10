@@ -401,5 +401,41 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
       var mD=document.getElementById("arc-modal-dl-doc"); if(mD)mD.addEventListener("click",function(){ if(!actBtn)return; var h='<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" xmlns=\"http://www.w3.org/TR/REC-html40\"><head><meta charset=\"utf-8\"></head><body>'+buildArcHtml(actBtn)+'</body></html>'; var b=new Blob([String.fromCharCode(0xFEFF),h],{type:"application/msword"}); var a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=(actBtn.getAttribute("data-ref")||"Surat_Arsip").replace(/[^a-zA-Z0-9_-]/g,"_")+".doc"; a.click(); });
       var mP=document.getElementById("arc-modal-dl-pdf"); if(mP)mP.addEventListener("click",function(){ if(!actBtn)return; var w=window.open("","_blank"); if(w){ w.document.write('<html><head><title>Cetak Surat</title><style>@page{margin:1.8cm 2cm;}</style></head><body>'+buildArcHtml(actBtn)+'</body></html>'); w.document.close(); setTimeout(function(){w.focus();w.print();},350); } });
     })();
+    document.addEventListener("click", async function(ev){
+      var gb = ev.target && ev.target.closest ? ev.target.closest("#arc-ttd-gen-btn") : null;
+      if (gb) {
+        var id = (document.getElementById("arc-ttd-letter-id") || {}).value || "";
+        var role = (document.getElementById("arc-ttd-role") || {}).value || "Mengetahui, Ketua Program Studi Bioteknologi";
+        var nameEl = document.getElementById("arc-ttd-name");
+        var name = nameEl ? nameEl.value : "";
+        var nip = (document.getElementById("arc-ttd-nip") || {}).value || "";
+        if (!name.trim()) { if (nameEl) { nameEl.style.borderColor = "#DC2626"; nameEl.focus(); } return; }
+        if (nameEl) nameEl.style.borderColor = "#0B1220";
+        gb.disabled = true; gb.textContent = "Membuat...";
+        try {
+          var r = await fetch("/api/request-approval", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ letter_id: id, role: role.trim(), name: name.trim(), nim: nip.trim() }) });
+          var js = await r.json();
+          if (js && js.url) {
+            var rb = document.getElementById("arc-ttd-result"), ui = document.getElementById("arc-ttd-url");
+            if (ui) ui.value = js.url;
+            if (rb) rb.style.display = "flex";
+            if (navigator.clipboard) navigator.clipboard.writeText(js.url);
+          } else {
+            alert((js && js.error) ? js.error : "Gagal membuat link TTD");
+          }
+        } catch (err) { alert("Error jaringan: " + String(err)); }
+        gb.disabled = false; gb.textContent = "Buat Link TTD";
+        return;
+      }
+      var cb = ev.target && ev.target.closest ? ev.target.closest("#arc-ttd-copy-btn") : null;
+      if (cb) {
+        var ui2 = document.getElementById("arc-ttd-url");
+        if (!ui2 || !ui2.value) return;
+        ui2.select();
+        if (navigator.clipboard) navigator.clipboard.writeText(ui2.value);
+        cb.textContent = "Tersalin!";
+        setTimeout(function(){ cb.textContent = "Salin Link"; }, 2000);
+      }
+    });
   </script>
 </BaseLayout>
