@@ -20,7 +20,7 @@ export const POST: APIRoute = async ({ request, url }) => {
     if (!Array.isArray(arr)) arr = [];
     arr.push({ role, name, nim, img: '', token: tok, status: 'pending' });
     const nextNotes = top + sep + JSON.stringify(arr);
-    const { error: updErr } = await supabase.from('letters').update({ body_notes: nextNotes, status: 'menunggu_ttd' }).eq('id', letterId);
+    const { error: updErr } = await supabase.from('letters').update({ body_notes: nextNotes, status: 'pending' }).eq('id', letterId);
     if (updErr) return new Response(JSON.stringify({ error: updErr.message }), { status: 500 });
     return new Response(JSON.stringify({ ok: true, url: url.origin + '/approve/' + tok }), { status: 200 });
   } catch (e: any) {
