@@ -59,12 +59,29 @@ if (Astro.request.method === 'POST') {
     if (letterId) { await supabase.from('letters').update({ status, handled_by: profile.id }).eq('id', letterId); return Astro.redirect('/letters?mode=surat'); }
   }
 }
-const [lettersRes, agendasRes] = await Promise.all([supabase.from('letters').select('*, requester:profiles!letters_requested_by_fkey(full_name)').order('created_at', { ascending: false }), supabase.from('agendas').select('*').order('created_at', { ascending: false })]);
-const allLetters = lettersRes.data ?? [];
+let allLetters: any[] = [];
+let rawAgendas: any[] = [];
+const todayStr = new Date().toISOString().slice(0, 10);
+let logoProdiUrl = '';
+let logoAktUrl = '';
+try {
+  const [lettersRes, agendasRes] = await Promise.all([
+    supabase.from('letters').select('*, requester:profiles!letters_requested_by_fkey(full_name)').order('created_at', { ascending: false }),
+    supabase.from('agendas').select('*').order('created_at', { ascending: false })
+  ]);
+  allLetters = Array.isArray(lettersRes?.data) ? lettersRes.data : [];
+  rawAgendas = (Array.isArray(agendasRes?.data) ? agendasRes.data : []).map((a: any) => {
+    const st = String(a?.schedule_text ?? '');
+    const isoDate = st.length >= 10 && st[4] === '-' && st[7] === '-' ? st.slice(0, 10) : String(a?.created_at ?? todayStr).slice(0, 10);
+    return { id: a.id, title: a.title ?? 'Agenda', date_label: a.date_label ?? isoDate, iso_date: isoDate, location: a.location ?? '-', description: a.description ?? a.summary ?? '' };
+  });
+} catch (_) {}
+try {
+  logoProdiUrl = supabase?.storage?.from('Branding')?.getPublicUrl('logoprodi.png')?.data?.publicUrl ?? '';
+  logoAktUrl = supabase?.storage?.from('Branding')?.getPublicUrl('logoakt.png')?.data?.publicUrl ?? '';
+} catch (_) {}
 const suratList = allLetters.filter((l: any) => l.letter_type !== 'notulensi' && l.letter_type !== 'agenda');
 const notulensiList = allLetters.filter((l: any) => l.letter_type === 'notulensi');
-const todayStr = new Date().toISOString().slice(0, 10);
-const rawAgendas = (agendasRes.data ?? []).map((a: any) => { const st = String(a.schedule_text ?? ''); const isoDate = /^\d{4}-\d{2}-\d{2}/.test(st) ? st.slice(0, 10) : String(a.created_at ?? todayStr).slice(0, 10); return { id: a.id, title: a.title, date_label: a.date_label ?? isoDate, iso_date: isoDate, location: a.location ?? '-', description: a.description ?? a.summary ?? '' }; });
 const upcomingAgendas = rawAgendas.filter((a: any) => a.iso_date >= todayStr);
 const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
 ---
