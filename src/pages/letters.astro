@@ -169,7 +169,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
           </tbody></table></div>
         </div>
         <div style="grid-column:1 / -1; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.65rem;">
-          <button type="button" id="btn-refresh-preview" class="btn btn-secondary" style="border:1.5px solid #0B1220; border-radius:999px; font-weight:800;">Perbarui Pratinjau</button>
+          <button type="button" id="btn-refresh-preview" class="btn btn-secondary" style="border:1.5px solid #0B1220; border-radius:999px; font-weight:800;">Perbarui Pratinjau</button><button type="button" class="btn btn-secondary btn-inline-ttd" data-id={l.id} data-notes={l.body_notes ?? ''} style="padding:0.25rem 0.55rem; font-size:11px; font-weight:800; border:1.5px solid #0284C7; background:#E0F2FE; color:#0369A1; border-radius:999px;">Minta / Salin Link TTD</button>
           <button type="submit" class="btn btn-primary" style="border-radius:999px; font-weight:900;">Simpan Surat ke Arsip</button>
         </div>
       </form>
