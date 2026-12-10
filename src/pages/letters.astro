@@ -18,7 +18,7 @@ if (Astro.request.method === 'POST') {
     const role = String(form.get('approver_role') ?? 'Mengetahui, Ketua Program Studi Bioteknologi').trim();
     const name = String(form.get('approver_name') ?? '').trim();
     const nim = String(form.get('approver_nip') ?? '').trim();
-    const tok = crypto.randomUUID().replace(/-/g, '');
+    const tok = (globalThis.crypto && globalThis.crypto.randomUUID ? globalThis.crypto.randomUUID().replace(/-/g, '') : Math.random().toString(36).slice(2) + Date.now().toString(36));
     const { data: rows } = await supabase.from('letters').select('body_notes').eq('id', letterId).limit(1);
     if (rows && rows[0]) {
       const raw = String(rows[0].body_notes ?? '');
@@ -128,14 +128,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
         )}
       </div>
     )}
-    {false && (
-    <div style="margin-bottom:1rem; padding:0.75rem 1rem; border-radius:0.85rem; background:#DCFCE7; border:1.5px solid #15803D; color:#14532D; font-weight:800; font-size:13px;">
-      {flashMsg === 'surat_saved' && 'Surat resmi berhasil disimpan ke arsip administrasi.'}
-      {flashMsg === 'notulensi_saved' && 'Hasil notulensi berhasil disimpan ke arsip.'}
-      {flashMsg === 'notulensi_published' && 'Hasil notulensi berhasil disimpan & diunggah ke Beranda Portal Mahasiswa!'}
-      {flashMsg === 'agenda_saved' && 'Agenda kegiatan berhasil ditambahkan dan tampil di Beranda.'}
-    </div>
-  )}
+    
   <nav class="sec-nav" aria-label="Mode Kerja Sekretaris">
     <button type="button" class={`sec-nav-btn ${activeMode === 'surat' ? 'active' : ''}`} data-sec-tab="surat">1. Pembuatan Surat</button>
     <button type="button" class={`sec-nav-btn ${activeMode === 'notulensi' ? 'active' : ''}`} data-sec-tab="notulensi">2. Notulensi Rapat</button>
