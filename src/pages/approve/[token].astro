@@ -1,0 +1,165 @@
+---
+import { createSupabaseServerClient } from '@lib/supabase';
+const token = String(Astro.params.token ?? '').trim();
+const supabase = createSupabaseServerClient();
+let letter = null, sigBlock = null, mainBody = '', placeDate = 'Cirebon', existingSigners = [], allSigners = [];
+let statusMsg = '', errMsg = '';
+const logoProdiUrl = supabase.storage.from('Branding').getPublicUrl('logoprodi.png').data?.publicUrl ?? '';
+const logoAktUrl = supabase.storage.from('Branding').getPublicUrl('logoakt.png').data?.publicUrl ?? '';
+if (token) {
+  const { data } = await supabase.from('letters').select('*').ilike('body_notes', `%${token}%`).limit(1);
+  if (data && data.length > 0) {
+    letter = data[0];
+    const raw = String(letter.body_notes ?? '');
+    const parts = raw.split('\n---SIG---\n');
+    const top = parts[0] ?? '';
+    const lines = top.split('\n');
+    if (lines[0] && lines[0].startsWith('[') && lines[0].includes(']')) {
+      placeDate = lines[0].slice(1, lines[0].indexOf(']'));
+      mainBody = lines.slice(1).join('\n');
+    } else { mainBody = top; }
+    try { allSigners = JSON.parse(parts[1] ?? '[]'); } catch { allSigners = []; }
+    sigBlock = allSigners.find((s) => s && s.token === token) ?? null;
+    existingSigners = allSigners.filter((s) => s && (!s.token || s.status === 'signed'));
+  }
+}
+if (Astro.request.method === 'POST' && letter && sigBlock) {
+  const form = await Astro.request.formData();
+  const sigData = String(form.get('sig_data') ?? '').trim();
+  const agreed = form.get('agree_statement') === 'on';
+  if (!agreed) { errMsg = 'Anda wajib mencentang pernyataan sikap sebelum membubuhkan tanda tangan.'; }
+  else if (!sigData || !sigData.startsWith('data:image/')) { errMsg = 'Silakan gambar atau unggah tanda tangan terlebih dahulu.'; }
+  else if (sigBlock.status === 'signed') { errMsg = 'Tautan persetujuan ini sudah digunakan dan terkunci.'; }
+  else {
+    const signedAt = new Date().toISOString();
+    const updatedSigners = allSigners.map((s) => s && s.token === token ? { ...s, img: sigData, status: 'signed', signed_at: signedAt, statement_accepted: true } : s);
+    const raw = String(letter.body_notes ?? '');
+    const top = raw.split('\n---SIG---\n')[0] ?? '';
+    const nextNotes = `${top}\n---SIG---\n${JSON.stringify(updatedSigners)}`;
+    const { error } = await supabase.from('letters').update({ body_notes: nextNotes, status: 'disahkan' }).eq('id', letter.id);
+    if (error) { errMsg = error.message; }
+    else {
+      sigBlock = updatedSigners.find((s) => s && s.token === token);
+      existingSigners = updatedSigners.filter((s) => s && (!s.token || s.status === 'signed'));
+      statusMsg = 'Tanda tangan pengesahan berhasil dibubuhkan ke dokumen surat. Tautan ini kini otomatis terkunci demi keamanan.';
+    }
+  }
+}
+---
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lembar Pengesahan Surat Digital — BPH Bioteknologi 2026</title>
+  <style>
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:#F1F5F9; color:#0B1220; padding:1.25rem; }
+    .wrap { max-width:860px; margin:0 auto; display:flex; flex-direction:column; gap:1.25rem; }
+    .card { background:#FFFFFF; border:2.5px solid #0B1220; border-radius:1rem; padding:1.35rem; box-shadow:6px 6px 0 #0B1220; }
+    .paper { background:#FFFFFF; border:1px solid #CBD5E1; padding:1.75rem; font-family:'Times New Roman', serif; line-height:1.55; color:#000; }
+    .statement { background:#FEFCE8; border:2px solid #CA8A04; border-radius:0.85rem; padding:1rem 1.15rem; font-size:13.5px; line-height:1.6; }
+    .btn { cursor:pointer; font-weight:800; border-radius:999px; padding:0.65rem 1.25rem; border:2px solid #0B1220; font-size:13.5px; }
+    .btn-primary { background:#0284C7; color:#FFFFFF; }
+    .btn-ghost { background:#FFFFFF; color:#0B1220; }
+    canvas { border:2px dashed #64748B; border-radius:0.75rem; background:#FFFFFF; touch-action:none; width:100%; max-width:440px; height:170px; display:block; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+      <div>
+        <div style="font-size:11.5px; font-weight:800; text-transform:uppercase; color:#0284C7;">Portal Pengesahan Resmi • BPH Bioteknologi 2026</div>
+        <h1 style="margin:0.2rem 0 0; font-size:1.25rem; font-weight:900;">Permohonan Tanda Tangan Persetujuan (Mengetahui)</h1>
+      </div>
+      {sigBlock && <span style="padding:0.35rem 0.85rem; border-radius:999px; font-size:12px; font-weight:800; border:1.5px solid #0B1220;" style={{ background: sigBlock.status === 'signed' ? '#DCFCE7' : '#FEF3C7' }}>{sigBlock.status === 'signed' ? 'Sudah Disahkan' : 'Menunggu Pengesahan'}</span>}
+    </div>
+    {!letter || !sigBlock ? (
+      <div class="card"><strong>Tautan tidak valid atau dokumen tidak ditemukan.</strong><p style="margin:0.4rem 0 0; font-size:13.5px; color:#475569;">Pastikan Anda membuka tautan lengkap yang dikirimkan oleh Sekretaris BPH Angkatan 2026.</p></div>
+    ) : (
+      <>
+        {statusMsg && <div class="card" style="background:#DCFCE7; border-color:#15803D; color:#14532D; font-weight:700;">{statusMsg}</div>}
+        {errMsg && <div class="card" style="background:#FEE2E2; border-color:#B91C1C; color:#991B1B; font-weight:700;">{errMsg}</div>}
+        <div class="card">
+          <div style="font-size:12.5px; font-weight:800; margin-bottom:0.75rem; color:#334155;">PRATINJAU UTUH DOKUMEN SURAT YANG DIMINTAI PENGESAHAN:</div>
+          <div class="paper">
+            <div style="display:flex; justify-content:center; align-items:center; gap:2.25rem; border-bottom:3px double #000; padding-bottom:0.45rem; margin-bottom:1rem;">
+              <img src={logoProdiUrl} alt="Logo Prodi" style="width:78px; height:78px; object-fit:contain;" />
+              <div style="text-align:center;">
+                <div style="font-size:13px; font-weight:bold;">BADAN PENGURUS HARIAN ANGKATAN 2026</div>
+                <div style="font-size:14.5px; font-weight:bold;">PROGRAM STUDI BIOTEKNOLOGI - UIN SIBER SYEKH NURJATI CIREBON</div>
+                <div style="font-size:11px; font-style:italic;">Jl. Perjuangan ByPass Sunyaragi, Kec. Kesambi, Kota Cirebon, Jawa Barat 45131</div>
+              </div>
+              <img src={logoAktUrl} alt="Logo Angkatan" style="width:78px; height:78px; object-fit:contain;" />
+            </div>
+            <table style="width:100%; margin-bottom:12px; font-size:13.5px;">
+              <tr><td>Nomor : {letter.reference_number}<br/>Perihal : <b>{letter.subject}</b></td><td style="text-align:right; vertical-align:top;">{placeDate}</td></tr>
+            </table>
+            <div style="margin-bottom:12px; font-size:13.5px;">Kepada Yth.<br/><b>{letter.recipient}</b><br/>di Tempat</div>
+            <div style="font-size:13.5px; text-align:justify; white-space:pre-line; margin-bottom:24px;">{mainBody}</div>
+            {existingSigners.length > 0 && (
+              <table style="width:100%; border-collapse:collapse; font-size:13px; margin-top:16px;">
+                <tr>
+                  {existingSigners.map((sg) => (
+                    <td style="padding:8px; text-align:center; vertical-align:top;">
+                      <div>{sg.role}</div>
+                      {sg.img ? <img src={sg.img} style="height:56px; max-width:140px; object-fit:contain; display:block; margin:6px auto;" /> : <div style="height:56px;"></div>}
+                      <div style="font-weight:bold; text-decoration:underline;">{sg.name}</div>
+                      <div>{sg.nim}</div>
+                    </td>
+                  ))}
+                </tr>
+              </table>
+            )}
+          </div>
+        </div>
+        {sigBlock.status !== 'signed' && (
+          <form method="POST" id="approve-sign-form" class="card" style="display:flex; flex-direction:column; gap:1rem;">
+            <input type="hidden" name="sig_data" id="sig_data_input" value="" />
+            <div>
+              <div style="font-size:12px; font-weight:800; color:#475569;">PEJABAT PENGESAH (MENGETAHUI):</div>
+              <div style="font-size:15px; font-weight:900; margin-top:0.15rem;">{sigBlock.role} — {sigBlock.name} {sigBlock.nim ? `(${sigBlock.nim})` : ''}</div>
+            </div>
+            <div class="statement">
+              <strong>PERNYATAAN SIKAP & JAMINAN INTEGRITAS PENGGUNAAN TANDA TANGAN:</strong>
+              <p style="margin:0.4rem 0 0;">Badan Pengurus Harian Angkatan 2026 Program Studi Bioteknologi UIN Siber Syekh Nurjati Cirebon menyatakan dan menjamin bahwa spesimen tanda tangan digital yang dibubuhkan melalui tautan ini <b>hanya digunakan sebagaimana mestinya untuk pengesahan dokumen surat resmi bernomor {letter.reference_number}</b>, serta <b>tidak akan disimpan sebagai berkas tanda tangan terpisah, digandakan, ataupun disalahgunakan</b> untuk kepentingan lain di luar dokumen ini. Setelah pengesahan dikirim, tautan ini otomatis terkunci secara permanen.</p>
+            </div>
+            <div>
+              <label style="display:block; font-size:13px; font-weight:800; margin-bottom:0.4rem;">Bubuhkan Tanda Tangan Langsung di Kotak Berikut:</label>
+              <canvas id="sig-pad" width="440" height="170"></canvas>
+              <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; margin-top:0.5rem;">
+                <button type="button" id="btn-clear-pad" class="btn btn-ghost" style="padding:0.35rem 0.85rem; font-size:12px;">Bersihkan Kanvas</button>
+                <label style="font-size:12px; font-weight:700; color:#0284C7; cursor:pointer;">Atau Unggah File PNG TTD: <input type="file" id="sig-file-up" accept="image/png,image/jpeg,image/webp" style="font-size:12px;" /></label>
+              </div>
+            </div>
+            <label style="display:flex; align-items:flex-start; gap:0.55rem; font-size:13px; font-weight:700; cursor:pointer;">
+              <input type="checkbox" name="agree_statement" required style="margin-top:0.2rem; width:16px; height:16px;" />
+              <span>Saya telah membaca pratinjau surat di atas serta pernyataan sikap penggunaan tanda tangan, dan menyetujui pembubuhan tanda tangan saya sebagai pihak yang mengetahui.</span>
+            </label>
+            <div><button type="submit" class="btn btn-primary">Sahkan & Bubuhkan Tanda Tangan</button></div>
+          </form>
+        )}
+      </>
+    )}
+  </div>
+  <script is:inline>
+    (function(){
+      var cv = document.getElementById("sig-pad");
+      var hid = document.getElementById("sig_data_input");
+      if (!cv || !hid) return;
+      var ctx = cv.getContext("2d");
+      ctx.lineWidth = 2.4; ctx.lineCap = "round"; ctx.strokeStyle = "#0B1220";
+      var drawing = false, hasDrawn = false;
+      function pos(e){ var r = cv.getBoundingClientRect(); var t = e.touches ? e.touches[0] : e; return { x: (t.clientX - r.left) * (cv.width / r.width), y: (t.clientY - r.top) * (cv.height / r.height) }; }
+      cv.addEventListener("pointerdown", function(e){ drawing = true; hasDrawn = true; var p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+      cv.addEventListener("pointermove", function(e){ if (!drawing) return; var p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); hid.value = cv.toDataURL("image/png"); });
+      window.addEventListener("pointerup", function(){ drawing = false; });
+      var clr = document.getElementById("btn-clear-pad");
+      if (clr) clr.addEventListener("click", function(){ ctx.clearRect(0, 0, cv.width, cv.height); hasDrawn = false; hid.value = ""; });
+      var up = document.getElementById("sig-file-up");
+      if (up) up.addEventListener("change", function(){ var f = up.files && up.files[0]; if (!f) return; var rd = new FileReader(); rd.onload = function(){ var im = new Image(); im.onload = function(){ ctx.clearRect(0, 0, cv.width, cv.height); var sc = Math.min(cv.width / im.width, cv.height / im.height, 1); var w = im.width * sc, h = im.height * sc; ctx.drawImage(im, (cv.width - w)/2, (cv.height - h)/2, w, h); hasDrawn = true; hid.value = cv.toDataURL("image/png"); }; im.src = rd.result; }; rd.readAsDataURL(f); });
+      var fm = document.getElementById("approve-sign-form");
+      if (fm) fm.addEventListener("submit", function(){ if (hasDrawn && !hid.value) hid.value = cv.toDataURL("image/png"); });
+    })();
+  </script>
+</body>
+</html>
