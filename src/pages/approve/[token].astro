@@ -1,12 +1,12 @@
 ---
-import { createSupabaseServerClient } from '@lib/supabase';
+import { createSupabaseAdminClient } from '@lib/supabase';
 const token = String(Astro.params.token ?? '').trim();
-let supabase = null; try { supabase = createSupabaseServerClient(); } catch (e) { errMsg = String(e && e.message ? e.message : e); }
+const supabase = createSupabaseAdminClient();
 let letter = null, sigBlock = null, mainBody = '', placeDate = 'Cirebon', existingSigners = [], allSigners = [];
 let statusMsg = '', errMsg = '';
-const logoProdiUrl = supabase ? (supabase.storage.from('Branding').getPublicUrl('logoprodi.png').data?.publicUrl ?? '') : '';
-const logoAktUrl = supabase ? (supabase.storage.from('Branding').getPublicUrl('logoakt.png').data?.publicUrl ?? '') : '';
-if (token && supabase) {
+const logoProdiUrl = supabase.storage.from('Branding').getPublicUrl('logoprodi.png').data?.publicUrl ?? '';
+const logoAktUrl = supabase.storage.from('Branding').getPublicUrl('logoakt.png').data?.publicUrl ?? '';
+if (token) {
   const { data } = await supabase.from('letters').select('*').ilike('body_notes', `%${token}%`).limit(1);
   if (data && data.length > 0) {
     letter = data[0];
@@ -19,8 +19,8 @@ if (token && supabase) {
       mainBody = lines.slice(1).join('\n');
     } else { mainBody = top; }
     try { allSigners = JSON.parse(parts[1] ?? '[]'); } catch { allSigners = []; }
-    sigBlock = allSigners.find((s) => s && s.token === token) ?? null;
-    existingSigners = allSigners.filter((s) => s && (!s.token || s.status === 'signed'));
+    sigBlock = allSigners.find((x) => x && x.token === token) ?? null;
+    existingSigners = allSigners.filter((x) => x && (!x.token || x.status === 'signed'));
   }
 }
 if (Astro.request.method === 'POST' && letter && sigBlock) {
@@ -32,15 +32,15 @@ if (Astro.request.method === 'POST' && letter && sigBlock) {
   else if (sigBlock.status === 'signed') { errMsg = 'Tautan persetujuan ini sudah digunakan dan terkunci.'; }
   else {
     const signedAt = new Date().toISOString();
-    const updatedSigners = allSigners.map((s) => s && s.token === token ? { ...s, img: sigData, status: 'signed', signed_at: signedAt, statement_accepted: true } : s);
+    const updatedSigners = allSigners.map((x) => x && x.token === token ? { ...x, img: sigData, status: 'signed', signed_at: signedAt, statement_accepted: true } : x);
     const raw = String(letter.body_notes ?? '');
     const top = raw.split('\n---SIG---\n')[0] ?? '';
-    const nextNotes = `${top}\n---SIG---\n${JSON.stringify(updatedSigners)}`;
+    const nextNotes = top + '\n---SIG---\n' + JSON.stringify(updatedSigners);
     const { error } = await supabase.from('letters').update({ body_notes: nextNotes, status: 'disahkan' }).eq('id', letter.id);
     if (error) { errMsg = error.message; }
     else {
-      sigBlock = updatedSigners.find((s) => s && s.token === token);
-      existingSigners = updatedSigners.filter((s) => s && (!s.token || s.status === 'signed'));
+      sigBlock = updatedSigners.find((x) => x && x.token === token);
+      existingSigners = updatedSigners.filter((x) => x && (!x.token || x.status === 'signed'));
       statusMsg = 'Tanda tangan pengesahan berhasil dibubuhkan ke dokumen surat. Tautan ini kini otomatis terkunci demi keamanan.';
     }
   }
