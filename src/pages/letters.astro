@@ -389,7 +389,26 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
       var lSrc = lImg ? lImg.src : "", rSrc = rImg ? rImg.src : "";
       return '<div style=\"font-family:Times New Roman,serif;color:#000;line-height:1.55;padding-bottom:24px;\"><table style=\"width:100%;border-bottom:3px double #000;margin-bottom:16px;\"><tr><td style=\"width:90px;text-align:center;border:none;\"><img src=\"'+lSrc+'\" width=\"80\" height=\"80\" /></td><td style=\"text-align:center;border:none;\"><div style=\"font-size:13px;font-weight:bold;\">BADAN PENGURUS HARIAN ANGKATAN 2026</div><div style=\"font-size:15px;font-weight:bold;\">PROGRAM STUDI BIOTEKNOLOGI - UIN SIBER SYEKH NURJATI CIREBON</div><div style=\"font-size:11px;font-style:italic;\">Jl. Perjuangan ByPass Sunyaragi, Kec. Kesambi, Kota Cirebon, Jawa Barat 45131</div></td><td style=\"width:90px;text-align:center;border:none;\"><img src=\"'+rSrc+'\" width=\"80\" height=\"80\" /></td></tr></table><table style=\"width:100%;margin-bottom:14px;font-size:13.5px;\"><tr><td style=\"border:none;\">Nomor : '+ref+'<br/>Tujuan : <b>'+subj+'</b></td><td style=\"text-align:right;vertical-align:top;border:none;\">'+placeDate+'</td></tr></table><div style=\"margin-bottom:14px;font-size:13.5px;\">Kepada Yth.<br/><b>'+rec+'</b><br/>di Tempat</div><div style=\"font-size:13.5px;text-align:justify;white-space:pre-line;margin-bottom:28px;\">'+body+'</div>'+sigTable+'</div>';
     }
-    var edForm = document.getElementById("letter-editor-form"); if (edForm) edForm.addEventListener("submit", function(){ var rows = Array.prototype.slice.call(document.querySelectorAll("#sig-rows-body tr.sig-row")); var arr = rows.map(function(tr){ var th = tr.querySelector(".sig-thumb"); return { role: tr.querySelector(".sig-role").value, name: tr.querySelector(".sig-name").value, nim: tr.querySelector(".sig-nim").value, img: (th && th.src && th.style.display !== "none") ? th.src : "" }; }); var sp = document.getElementById("srt_sig_payload"); if (sp) sp.value = JSON.stringify(arr); });
+    function syncSigPayload() {
+      var sp = document.getElementById("srt_sig_payload");
+      if (!sp) return;
+      var bodyEl = document.getElementById("sig-rows-body");
+      if (!bodyEl) return;
+      var trs = Array.prototype.slice.call(bodyEl.querySelectorAll("tr"));
+      var arr = trs.map(function(tr){
+        var ins = tr.querySelectorAll("input");
+        var th = tr.querySelector("img");
+        var imgSrc = (th && th.getAttribute("src") && th.style.display !== "none") ? th.getAttribute("src") : "";
+        return { role: ins[0] ? ins[0].value : "", name: ins[1] ? ins[1].value : "", nim: ins[2] ? ins[2].value : "", img: imgSrc };
+      }).filter(function(x){ return x.role || x.name || x.nim || x.img; });
+      sp.value = arr.length > 0 ? JSON.stringify(arr) : "";
+    }
+    var edForm = document.getElementById("letter-editor-form");
+    if (edForm) {
+      edForm.addEventListener("submit", syncSigPayload);
+      var subBtn = edForm.querySelector("button[type=submit]");
+      if (subBtn) { subBtn.addEventListener("pointerdown", syncSigPayload); subBtn.addEventListener("click", syncSigPayload); }
+    } if (edForm) edForm.addEventListener("submit", function(){ var rows = Array.prototype.slice.call(document.querySelectorAll("#sig-rows-body tr.sig-row")); var arr = rows.map(function(tr){ var th = tr.querySelector(".sig-thumb"); return { role: tr.querySelector(".sig-role").value, name: tr.querySelector(".sig-name").value, nim: tr.querySelector(".sig-nim").value, img: (th && th.src && th.style.display !== "none") ? th.src : "" }; }); var sp = document.getElementById("srt_sig_payload"); if (sp) sp.value = JSON.stringify(arr); });
     document.addEventListener("click", function(ev){
       var dBtn = ev.target && ev.target.closest ? ev.target.closest(".btn-dl-arc-doc") : null;
       if (dBtn) { var h = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body>' + buildArcHtml(dBtn) + '</body></html>'; var b = new Blob(['\ufeff', h], { type: "application/msword" }); var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = (dBtn.getAttribute("data-ref") || "Arsip_Surat").replace(/[^a-zA-Z0-9_-]/g, "_") + ".doc"; a.click(); return; }
