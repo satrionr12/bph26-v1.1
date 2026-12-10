@@ -171,11 +171,21 @@ if (Astro.request.method === 'POST' && canManageKas) {
       const nowIso = new Date().toISOString();
       const today = nowIso.slice(0, 10);
       for (const sid of studentIds) {
+        let newlyPaidCount = 0;
+        let newlyUnpaidCount = 0;
         for (const wk of weeks) {
+          const prevRec = (weeklyRows ?? []).find((r: any) => String(r.student_id) === String(sid) && Number(r.week_number) === wk);
+          const wasPaid = Boolean(prevRec?.is_paid);
+          if (isGreen && !wasPaid) newlyPaidCount++;
+          if (!isGreen && wasPaid) newlyUnpaidCount++;
           await supabase.from("kas_weekly_records").upsert({ student_id: sid, week_number: wk, amount: perWeek, is_paid: isGreen, paid_at: nowIso, recorded_by: profile.id }, { onConflict: "student_id,week_number" });
         }
         if (isGreen && recordTx && perWeek > 0) {
-          await supabase.from("kas_transactions").insert({ tx_type: "income", student_id: sid, amount: weeks.length * perWeek, category: "Kas Rutin", description: `Checklist Terpenuhi ${weeks.length} siklus (M${weeks.join(", M")})`, tx_date: today, recorded_by: profile.id });
+          const effCount = newlyPaidCount > 0 ? newlyPaidCount : weeks.length;
+          await supabase.from("kas_transactions").insert({ tx_type: "income", student_id: sid, amount: effCount * perWeek, category: "Kas Rutin", description: `Checklist Terpenuhi ${weeks.length} siklus (M${weeks.join(", M")})`, tx_date: today, recorded_by: profile.id });
+        } else if (!isGreen && recordTx && perWeek > 0) {
+          const revCount = newlyUnpaidCount > 0 ? newlyUnpaidCount : weeks.length;
+          await supabase.from("kas_transactions").insert({ tx_type: "expense", student_id: sid, amount: revCount * perWeek, category: "Koreksi Kas Rutin", description: `Koreksi Batal / Kas Terlewat ${weeks.length} siklus (M${weeks.join(", M")})`, tx_date: today, recorded_by: profile.id });
         }
       }
       return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}&view=checklist`);
@@ -1410,7 +1420,7 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
         }
       }
       if (subBtn) subBtn.style.background = mode === "green" ? "#15803D" : "#BE123C";
-      if (txWrap) txWrap.style.display = mode === "green" ? "flex" : "none";
+      if (txWrap) { txWrap.style.display = "flex"; txWrap.style.background = mode === "green" ? "#F0FDF4" : "#FFF1F2"; txWrap.style.borderColor = mode === "green" ? "#86EF8C" : "#FDA4AF"; txWrap.style.color = mode === "green" ? "#14532D" : "#9F1239"; var cb = txWrap.querySelector("input"); txWrap.innerHTML = ""; if (cb) txWrap.appendChild(cb); txWrap.appendChild(document.createTextNode(mode === "green" ? " Catat Kas Masuk" : " Kurangi Saldo Kas")); }
       renderWeekPills();
       renderStudentList((document.getElementById("cbm-st-filter") || {}).value || "");
     }
