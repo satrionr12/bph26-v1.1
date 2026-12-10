@@ -3,170 +3,341 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE, getPermissions } from '@lib/auth';
 import { createSupabaseServerClient } from '@lib/supabase';
 import { dispatchToAppsScript } from '@lib/apps-script';
-
 const { profile } = await getAuthenticatedSession(Astro.cookies);
 if (!profile) return Astro.redirect('/?auth_required=1');
-
 const perms = getPermissions(profile);
-const supabase = createSupabaseServerClient(
-  Astro.cookies.get(ACCESS_COOKIE)?.value,
-  Astro.cookies.get(REFRESH_COOKIE)?.value
-);
-
+const supabase = createSupabaseServerClient(Astro.cookies.get(ACCESS_COOKIE)?.value, Astro.cookies.get(REFRESH_COOKIE)?.value);
+const urlMode = Astro.url.searchParams.get('mode');
+const activeMode = urlMode === 'notulensi' ? 'notulensi' : (urlMode === 'agenda' ? 'agenda' : 'surat');
+const flashMsg = Astro.url.searchParams.get('msg') ?? '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const action = String(form.get('action') ?? 'create');
-
-  if (action === 'create') {
-    const letterType = String(form.get('letter_type') ?? 'permintaan_surat');
-    const referenceNumber = String(form.get('reference_number') ?? '').trim() || `REQ-${Date.now().toString().slice(-6)}`;
+  const action = String(form.get('action') ?? 'create_surat');
+  if (action === 'create_surat') {
+    const letterType = String(form.get('letter_type') ?? (perms.canManageLetters ? 'surat_keluar' : 'permintaan_surat'));
+    const rawRef = String(form.get('reference_number') ?? '').trim();
+    const referenceNumber = rawRef ? rawRef : `SRT-${Date.now().toString().slice(-6)}`;
     const subject = String(form.get('subject') ?? '').trim();
     const recipient = String(form.get('recipient') ?? '').trim();
+    const place = String(form.get('place') ?? '').trim();
+    const letterDate = String(form.get('letter_date') ?? '').trim();
     const bodyNotes = String(form.get('body_notes') ?? '').trim();
-    const documentUrl = String(form.get('document_url') ?? '').trim();
-
+    const meta = [place, letterDate].filter(Boolean).join(', ');
+    const fullNotes = [meta ? `[${meta}]` : '', bodyNotes].filter(Boolean).join('\n');
     if (subject && recipient) {
-      await supabase.from('letters').insert({
-        reference_number: referenceNumber,
-        letter_type: letterType,
-        subject,
-        recipient,
-        body_notes: bodyNotes,
-        status: perms.canManageLetters ? 'selesai' : 'pending',
-        document_url: documentUrl || null,
-        requested_by: profile.id,
-        handled_by: perms.canManageLetters ? profile.id : null
-      });
-
-      await dispatchToAppsScript('SEKRETARIS_SURAT_NOTULENSI', 'Administrasi_Surat_Notulensi', {
-        actor_name: profile.full_name,
-        nim: profile.nim,
-        letter_type: letterType,
-        reference_number: referenceNumber,
-        subject,
-        recipient
-      });
-
-      return Astro.redirect('/letters');
+      await supabase.from('letters').insert({ reference_number: referenceNumber, letter_type: letterType, subject, recipient, body_notes: fullNotes, status: perms.canManageLetters ? 'selesai' : 'pending', requested_by: profile.id, handled_by: perms.canManageLetters ? profile.id : null });
+      await dispatchToAppsScript('SEKRETARIS_SURAT_NOTULENSI', 'Administrasi_Surat_Notulensi', { actor_name: profile.full_name, nim: profile.nim, letter_type: letterType, reference_number: referenceNumber, subject, recipient });
+      return Astro.redirect('/letters?mode=surat&msg=surat_saved');
+    }
+  } else if (action === 'save_notulensi') {
+    const rawTtl = String(form.get('meeting_title') ?? '').trim();
+    const meetingTitle = rawTtl ? rawTtl : `Notulensi Rapat (${new Date().toLocaleDateString('id-ID')})`;
+    const compiledText = String(form.get('compiled_text') ?? '').trim();
+    const publishPortal = form.get('publish_portal') === '1';
+    if (compiledText) {
+      const refCode = `NTL-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now().toString().slice(-3)}`;
+      await supabase.from('letters').insert({ reference_number: refCode, letter_type: 'notulensi', subject: meetingTitle, recipient: 'Seluruh Mahasiswa Bioteknologi 2026', body_notes: compiledText, status: 'selesai', requested_by: profile.id, handled_by: profile.id });
+      if (publishPortal) { await supabase.from('posts').insert({ author_name: profile.full_name ?? 'Sekretaris BPH', author_role: profile.role ?? 'SEKRETARIS BPH', content: `NOTULENSI: ${meetingTitle.toUpperCase()}\n\n${compiledText}` }); }
+      return Astro.redirect(`/letters?mode=notulensi&msg=${publishPortal ? 'notulensi_published' : 'notulensi_saved'}`);
+    }
+  } else if (action === 'create_agenda' && perms.canManageLetters) {
+    const title = String(form.get('agenda_title') ?? '').trim();
+    const eventDate = String(form.get('event_date') ?? '').trim();
+    const eventTime = String(form.get('event_time') ?? '').trim();
+    const location = String(form.get('location') ?? '').trim();
+    const description = String(form.get('description') ?? '').trim();
+    if (title && eventDate) {
+      const fmtD = new Date(eventDate + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const schedLabel = [fmtD, eventTime ? `Pukul ${eventTime} WIB` : ''].filter(Boolean).join(' - ');
+      const ins = await supabase.from('agendas').insert({ title, date_label: schedLabel, schedule_text: eventDate, location: location ? location : 'Kampus UIN Siber Syekh Nurjati Cirebon', description });
+      if (ins.error) { await supabase.from('letters').insert({ reference_number: `AGD-${eventDate}`, letter_type: 'agenda', subject: title, recipient: location ? location : '-', body_notes: `[${schedLabel}] ${description}`, status: 'selesai', requested_by: profile.id, handled_by: profile.id }); }
+      return Astro.redirect('/letters?mode=agenda&msg=agenda_saved');
     }
   } else if (action === 'update_status' && perms.canManageLetters) {
     const letterId = String(form.get('letter_id') ?? '');
     const status = String(form.get('status') ?? 'selesai');
-    if (letterId) {
-      await supabase
-        .from('letters')
-        .update({ status, handled_by: profile.id })
-        .eq('id', letterId);
-      return Astro.redirect('/letters');
-    }
+    if (letterId) { await supabase.from('letters').update({ status, handled_by: profile.id }).eq('id', letterId); return Astro.redirect('/letters?mode=surat'); }
   }
 }
-
-const { data: letters } = await supabase
-  .from('letters')
-  .select('*, requester:profiles!letters_requested_by_fkey(full_name)')
-  .order('created_at', { ascending: false });
+const [lettersRes, agendasRes] = await Promise.all([supabase.from('letters').select('*, requester:profiles!letters_requested_by_fkey(full_name)').order('created_at', { ascending: false }), supabase.from('agendas').select('*').order('created_at', { ascending: false })]);
+const allLetters = lettersRes.data ?? [];
+const suratList = allLetters.filter((l: any) => l.letter_type !== 'notulensi' && l.letter_type !== 'agenda');
+const notulensiList = allLetters.filter((l: any) => l.letter_type === 'notulensi');
+const todayStr = new Date().toISOString().slice(0, 10);
+const rawAgendas = (agendasRes.data ?? []).map((a: any) => { const st = String(a.schedule_text ?? ''); const isoDate = /^\d{4}-\d{2}-\d{2}/.test(st) ? st.slice(0, 10) : String(a.created_at ?? todayStr).slice(0, 10); return { id: a.id, title: a.title, date_label: a.date_label ?? isoDate, iso_date: isoDate, location: a.location ?? '-', description: a.description ?? a.summary ?? '' }; });
+const upcomingAgendas = rawAgendas.filter((a: any) => a.iso_date >= todayStr);
+const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
 ---
-
-<BaseLayout title="Surat Menyurat & Notulensi Rapat" profile={profile}>
-  <div style="margin-bottom:1.25rem;">
-    <span class="badge badge-violet">Sekretaris, Kosma &amp; Ketua Angkatan</span>
-    <h1 style="margin:0.25rem 0 0; font-size:1.55rem;">Administrasi Surat Menyurat &amp; Notulensi Pertemuan</h1>
+<BaseLayout title="Workspace Sekretaris - Surat, Notulensi & Agenda" profile={profile}>
+  <style>
+    .sec-nav { display:flex; flex-wrap:wrap; gap:0.55rem; padding:0.55rem; background:#F8FAFC; border:2px solid #0B1220; border-radius:1rem; margin-bottom:1.25rem; }
+    .sec-nav-btn { flex:1 1 180px; display:flex; align-items:center; justify-content:center; gap:0.45rem; padding:0.65rem 0.9rem; font-size:13px; font-weight:800; border-radius:0.75rem; border:1.5px solid transparent; background:transparent; color:#334155; cursor:pointer; }
+    .sec-nav-btn:hover { background:#E2E8F0; color:#0B1220; }
+    .sec-nav-btn.active { background:#0B1220; color:#FFFFFF; border-color:#0B1220; box-shadow:3px 3px 0 #38BDF8; }
+    .chat-feed { height:280px; overflow-y:auto; padding:0.85rem; background:#F1F5F9; border:1.5px solid #0B1220; border-radius:0.9rem; display:flex; flex-direction:column; gap:0.5rem; margin-bottom:0.65rem; }
+    .chat-bubble { align-self:flex-end; max-width:85%; background:#DCFCE7; border:1.5px solid #15803D; color:#0B1220; padding:0.5rem 0.75rem; border-radius:0.9rem 0.9rem 0.2rem 0.9rem; font-size:13px; line-height:1.45; }
+    .chat-meta { display:flex; justify-content:space-between; align-items:center; gap:0.75rem; font-size:10.5px; color:#166534; font-weight:700; margin-top:0.2rem; }
+    .sig-pad-canvas { border:1.5px dashed #0B1220; border-radius:0.65rem; background:#FFFFFF; touch-action:none; cursor:crosshair; width:100%; max-width:340px; height:110px; display:block; }
+    @media print { body * { visibility:hidden !important; } #letter-print-sheet, #letter-print-sheet * { visibility:visible !important; } #letter-print-sheet { position:fixed !important; inset:0 !important; width:100% !important; background:#FFFFFF !important; padding:1.5cm 2cm !important; border:none !important; z-index:99999 !important; } }
+  </style>
+  <div style="margin-bottom:1rem;">
+    <span class="badge badge-violet">Workspace Sekretaris &amp; Administrasi BPH</span>
+    <h1 style="margin:0.25rem 0 0; font-size:1.5rem; font-weight:900;">Pusat Surat Menyurat, Notulensi &amp; Agenda</h1>
   </div>
-
-  <div class="card" style="margin-bottom:1.5rem;">
-    <h2 style="margin:0 0 0.65rem; font-size:1.15rem;">
-      {perms.canManageLetters ? 'Input Surat / Tulis Notulensi Rapat' : 'Ajukan Permintaan Surat ke Sekretaris'}
-    </h2>
-    <form method="POST" class="grid grid-2" style="gap:0.75rem;">
-      <input type="hidden" name="action" value="create" />
-      <div>
-        <label for="letter_type">Jenis Dokumen</label>
-        <select id="letter_type" name="letter_type">
-          <option value="permintaan_surat">Permintaan Surat</option>
-          {perms.canManageLetters && (
-            <>
-              <option value="notulensi">Notulensi Rapat / Pertemuan</option>
-              <option value="surat_keluar">Surat Keluar Resmi</option>
-              <option value="surat_masuk">Arsip Surat Masuk</option>
-            </>
-          )}
-        </select>
+  {flashMsg && (
+    <div style="margin-bottom:1rem; padding:0.75rem 1rem; border-radius:0.85rem; background:#DCFCE7; border:1.5px solid #15803D; color:#14532D; font-weight:800; font-size:13px;">
+      {flashMsg === 'surat_saved' && 'Surat resmi berhasil disimpan ke arsip administrasi.'}
+      {flashMsg === 'notulensi_saved' && 'Hasil notulensi berhasil disimpan ke arsip.'}
+      {flashMsg === 'notulensi_published' && 'Hasil notulensi berhasil disimpan & diunggah ke Beranda Portal Mahasiswa!'}
+      {flashMsg === 'agenda_saved' && 'Agenda kegiatan berhasil ditambahkan dan tampil di Beranda.'}
+    </div>
+  )}
+  <nav class="sec-nav" aria-label="Mode Kerja Sekretaris">
+    <button type="button" class={`sec-nav-btn ${activeMode === 'surat' ? 'active' : ''}`} data-sec-tab="surat">1. Pembuatan Surat</button>
+    <button type="button" class={`sec-nav-btn ${activeMode === 'notulensi' ? 'active' : ''}`} data-sec-tab="notulensi">2. Notulensi Rapat</button>
+    <button type="button" class={`sec-nav-btn ${activeMode === 'agenda' ? 'active' : ''}`} data-sec-tab="agenda">3. Agenda Kegiatan</button>
+  </nav>
+  <section id="sec-panel-surat" style={activeMode === 'surat' ? 'display:block;' : 'display:none;'}>
+    <div class="card" style="margin-bottom:1.5rem; border:2px solid #0B1220; border-radius:1.15rem;">
+      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.85rem;">
+        <div><h2 style="margin:0; font-size:1.15rem; font-weight:900;">{perms.canManageLetters ? 'Form Pembuatan Surat Resmi' : 'Ajukan Permintaan Surat ke Sekretaris'}</h2><small style="color:var(--muted);">Lengkapi rincian surat, atur tabel tanda tangan digital, lalu unduh sebagai PDF atau Docs.</small></div>
+        <div style="display:flex; flex-wrap:wrap; gap:0.45rem;">
+          <button type="button" id="btn-export-letter-pdf" class="btn btn-secondary" style="padding:0.4rem 0.8rem; font-size:12px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px;">Unduh PDF</button>
+          <button type="button" id="btn-export-letter-docx" class="btn btn-primary" style="padding:0.4rem 0.85rem; font-size:12px; font-weight:800; border-radius:999px; background:#0284C7;">Unduh Docs (.doc)</button>
+        </div>
       </div>
-      <div>
-        <label for="reference_number">Nomor Surat / Kode Rapat (Opsional jika Permintaan)</label>
-        <input id="reference_number" name="reference_number" type="text" placeholder="001/BPH-BIO26/XII/2026" />
+      <form method="POST" id="letter-editor-form" class="grid grid-2" style="gap:0.8rem;">
+        <input type="hidden" name="action" value="create_surat" />
+        <input type="hidden" name="letter_type" value={perms.canManageLetters ? 'surat_keluar' : 'permintaan_surat'} />
+        <div><label for="srt_number">Nomor Surat</label><input id="srt_number" name="reference_number" type="text" placeholder="001/BPH-BIO26/XII/2026" required /></div>
+        <div><label for="srt_tujuan">Tujuan</label><input id="srt_tujuan" name="subject" type="text" placeholder="Permohonan Peminjaman Ruang / Undangan Rapat" required /></div>
+        <div><label for="srt_kepada">Kepada</label><input id="srt_kepada" name="recipient" type="text" placeholder="Ketua Jurusan Bioteknologi / Seluruh Anggota BPH" required /></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.55rem;">
+          <div><label for="srt_tempat">Tempat</label><input id="srt_tempat" name="place" type="text" value="Cirebon" required /></div>
+          <div><label for="srt_tanggal">Tanggal (Otomatis)</label><input id="srt_tanggal" name="letter_date" type="date" value={todayStr} required /></div>
+        </div>
+        <div style="grid-column:1 / -1;"><label for="srt_isi">Isi Surat</label><textarea id="srt_isi" name="body_notes" rows="6" placeholder="Tuliskan isi surat resmi secara lengkap..." required></textarea></div>
+        <div style="grid-column:1 / -1; background:#F8FAFC; border:1.5px solid #0B1220; border-radius:0.9rem; padding:0.9rem;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.65rem;"><strong style="font-size:13px; color:#0B1220;">Tabel Tanda Tangan Digital</strong><button type="button" id="btn-add-signer" class="btn btn-secondary" style="padding:0.28rem 0.7rem; font-size:11.5px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px;">+ Tambah Kolom TTD</button></div>
+          <div style="overflow-x:auto;"><table id="sig-config-table" style="width:100%; border-collapse:collapse; font-size:12px; background:#FFFFFF;"><thead><tr style="background:#E2E8F0;"><th style="padding:0.45rem; text-align:left;">Jabatan</th><th style="padding:0.45rem; text-align:left;">Nama Lengkap</th><th style="padding:0.45rem; text-align:left;">NIM / NIP</th><th style="padding:0.45rem; text-align:left;">Tanda Tangan Digital</th><th style="padding:0.45rem; text-align:center;">Hapus</th></tr></thead><tbody id="sig-rows-body">
+            <tr class="sig-row"><td style="padding:0.4rem;"><input type="text" class="sig-role" value="Ketua Angkatan" style="font-size:12px; padding:0.35rem;" /></td><td style="padding:0.4rem;"><input type="text" class="sig-name" value="Satrio Nugroho" style="font-size:12px; padding:0.35rem;" /></td><td style="padding:0.4rem;"><input type="text" class="sig-nim" value="NIM. 26308030032" style="font-size:12px; padding:0.35rem;" /></td><td style="padding:0.4rem;"><div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.35rem;"><button type="button" class="btn-open-sigpad" style="padding:0.28rem 0.55rem; font-size:11px; font-weight:800; border:1.5px solid #0B1220; border-radius:0.5rem; background:#FEF9C3; cursor:pointer;">Gambar TTD</button><label style="padding:0.28rem 0.55rem; font-size:11px; font-weight:800; border:1.5px solid #CBD5E1; border-radius:0.5rem; background:#F1F5F9; cursor:pointer; margin:0;">Unggah<input type="file" accept="image/*" class="sig-upload-inp" style="display:none;" /></label><img class="sig-thumb" src="" alt="" style="display:none; height:34px; border:1px solid #CBD5E1; border-radius:4px;" /></div></td><td style="padding:0.4rem; text-align:center;"><button type="button" class="btn-del-sig" style="background:#FEE2E2; color:#B91C1C; border:1px solid #FCA5A5; border-radius:0.4rem; padding:0.2rem 0.5rem; font-weight:800; cursor:pointer;">X</button></td></tr>
+            <tr class="sig-row"><td style="padding:0.4rem;"><input type="text" class="sig-role" value="Sekretaris Angkatan" style="font-size:12px; padding:0.35rem;" /></td><td style="padding:0.4rem;"><input type="text" class="sig-name" value={profile.full_name ?? 'Sekretaris BPH'} style="font-size:12px; padding:0.35rem;" /></td><td style="padding:0.4rem;"><input type="text" class="sig-nim" value={profile.nim ? `NIM. ${profile.nim}` : 'NIM. -'} style="font-size:12px; padding:0.35rem;" /></td><td style="padding:0.4rem;"><div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.35rem;"><button type="button" class="btn-open-sigpad" style="padding:0.28rem 0.55rem; font-size:11px; font-weight:800; border:1.5px solid #0B1220; border-radius:0.5rem; background:#FEF9C3; cursor:pointer;">Gambar TTD</button><label style="padding:0.28rem 0.55rem; font-size:11px; font-weight:800; border:1.5px solid #CBD5E1; border-radius:0.5rem; background:#F1F5F9; cursor:pointer; margin:0;">Unggah<input type="file" accept="image/*" class="sig-upload-inp" style="display:none;" /></label><img class="sig-thumb" src="" alt="" style="display:none; height:34px; border:1px solid #CBD5E1; border-radius:4px;" /></div></td><td style="padding:0.4rem; text-align:center;"><button type="button" class="btn-del-sig" style="background:#FEE2E2; color:#B91C1C; border:1px solid #FCA5A5; border-radius:0.4rem; padding:0.2rem 0.5rem; font-weight:800; cursor:pointer;">X</button></td></tr>
+          </tbody></table></div>
+        </div>
+        <div style="grid-column:1 / -1; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.65rem;">
+          <button type="button" id="btn-refresh-preview" class="btn btn-secondary" style="border:1.5px solid #0B1220; border-radius:999px; font-weight:800;">Perbarui Pratinjau</button>
+          <button type="submit" class="btn btn-primary" style="border-radius:999px; font-weight:900;">Simpan Surat ke Arsip</button>
+        </div>
+      </form>
+    </div>
+    <div class="card" style="margin-bottom:1.5rem; border:2px solid #0B1220; border-radius:1.15rem; background:#F8FAFC;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;"><strong style="font-size:13px; color:#0B1220;">Pratinjau Dokumen Surat Resmi (Siap Cetak PDF / Docs)</strong><span class="badge badge-cyan">A4 Format</span></div>
+      <div id="letter-print-sheet" style="background:#FFFFFF; border:1px solid #CBD5E1; padding:2rem; border-radius:0.5rem; font-family:Times New Roman, Times, serif; color:#000000; line-height:1.55;">
+        <div style="text-align:center; border-bottom:3px double #000000; padding-bottom:0.65rem; margin-bottom:1.25rem;"><div style="font-size:13px; font-weight:bold;">BADAN PENGURUS HARIAN ANGKATAN 2026 (GENESIS)</div><div style="font-size:15px; font-weight:bold;">PROGRAM STUDI BIOTEKNOLOGI - UIN SIBER SYEKH NURJATI CIREBON</div><div style="font-size:11px; font-style:italic;">Jl. Perjuangan By Pass Sunyaragi, Kesambi, Kota Cirebon, Jawa Barat</div></div>
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:1rem; font-size:13.5px;">
+          <table style="border-collapse:collapse; width:auto;"><tr><td style="padding:1px 8px 1px 0; border:none;">Nomor</td><td style="padding:1px 6px; border:none;">:</td><td id="pv-nomor" style="padding:1px 0; border:none;">001/BPH-BIO26/XII/2026</td></tr><tr><td style="padding:1px 8px 1px 0; border:none;">Tujuan</td><td style="padding:1px 6px; border:none;">:</td><td id="pv-tujuan" style="padding:1px 0; border:none; font-weight:bold;">-</td></tr></table>
+          <div id="pv-tempat-tgl" style="text-align:right;">Cirebon, {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+        </div>
+        <div style="margin-bottom:1.1rem; font-size:13.5px;"><div>Kepada Yth.</div><div id="pv-kepada" style="font-weight:bold;">-</div><div>di Tempat</div></div>
+        <div id="pv-isi" style="font-size:13.5px; text-align:justify; white-space:pre-line; min-height:110px; margin-bottom:2rem;">Isi surat akan tampil secara otomatis di sini...</div>
+        <table id="pv-sig-table" style="width:100%; border-collapse:collapse; text-align:center; font-size:13px; margin-top:1.5rem;"><tr id="pv-sig-row"></tr></table>
       </div>
-      <div>
-        <label for="subject">Perihal Surat / Agenda Rapat</label>
-        <input id="subject" name="subject" type="text" required />
+    </div>
+    <div class="card" style="border:2px solid #0B1220; border-radius:1.15rem;">
+      <h2 style="margin:0 0 0.75rem; font-size:1.1rem; font-weight:900;">Arsip Surat Menyurat ({suratList.length})</h2>
+      <div style="overflow-x:auto;">
+        <table><thead><tr><th>Nomor Surat</th><th>Tujuan</th><th>Kepada</th><th>Status</th>{perms.canManageLetters && <th>Tindakan</th>}</tr></thead>
+          <tbody>
+            {suratList.length === 0 ? (<tr><td colspan="5" style="color:var(--muted);">Belum ada arsip surat.</td></tr>) : (suratList.map((l: any) => (
+              <tr><td><strong>{l.reference_number}</strong></td><td><div><strong>{l.subject}</strong></div>{l.body_notes && <div style="font-size:0.8rem; color:var(--muted); margin-top:0.2rem; white-space:pre-line;">{l.body_notes.slice(0, 140)}</div>}</td><td>{l.recipient}</td><td><span class="badge badge-cyan">{l.status}</span></td>{perms.canManageLetters && (<td><form method="POST" style="display:flex; gap:0.35rem; margin:0;"><input type="hidden" name="action" value="update_status" /><input type="hidden" name="letter_id" value={l.id} /><select name="status" style="width:auto; padding:0.28rem; font-size:12px;"><option value="pending" selected={l.status === 'pending'}>pending</option><option value="diproses" selected={l.status === 'diproses'}>diproses</option><option value="selesai" selected={l.status === 'selesai'}>selesai</option><option value="arsip" selected={l.status === 'arsip'}>arsip</option></select><button type="submit" class="btn btn-secondary" style="padding:0.28rem 0.55rem; font-size:11.5px;">Update</button></form></td>)}</tr>
+            )))}
+          </tbody></table>
       </div>
-      <div>
-        <label for="recipient">Tujuan / Peserta Rapat</label>
-        <input id="recipient" name="recipient" type="text" required />
+    </div>
+  </section>
+  <section id="sec-panel-notulensi" style={activeMode === 'notulensi' ? 'display:block;' : 'display:none;'}>
+    <div class="card" style="margin-bottom:1.5rem; border:2px solid #0B1220; border-radius:1.15rem;">
+      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.75rem;">
+        <div><h2 style="margin:0; font-size:1.15rem; font-weight:900;">Notulensi Rapat Cepat (Live Messenger)</h2><small style="color:var(--muted);">Kirim kalimat-kalimat pendek selama rapat, lalu klik Satukan untuk menyusunnya menjadi paragraf dan poin utuh.</small></div>
+        <button type="button" id="btn-clear-chat" class="btn btn-secondary" style="padding:0.32rem 0.7rem; font-size:11.5px; border:1.5px solid #CBD5E1; border-radius:999px;">Bersihkan Sesi</button>
       </div>
-      <div style="grid-column:1 / -1;">
-        <label for="body_notes">Isi Ringkas / Hasil Notulensi Pertemuan</label>
-        <textarea id="body_notes" name="body_notes" rows="4" placeholder="Tuliskan poin pembahasan, keputusan rapat, atau detail surat..."></textarea>
+      <div style="margin-bottom:0.75rem;"><label for="ntl_meeting_title">Judul / Topik Pertemuan</label><input id="ntl_meeting_title" type="text" placeholder="Contoh: Rapat Koordinasi BPH & Evaluasi Kas" /></div>
+      <div id="ntl-chat-feed" class="chat-feed"><div style="text-align:center; color:#64748B; font-size:12px; margin:auto;">Ketik kalimat pendek di bawah lalu tekan Send atau tombol Enter...</div></div>
+      <div style="display:flex; gap:0.5rem; margin-bottom:0.85rem;">
+        <input id="ntl-chat-input" type="text" placeholder="Tulis kalimat pendek hasil pembahasan rapat..." autocomplete="off" style="flex:1; border:1.5px solid #0B1220; border-radius:999px; padding:0.5rem 0.9rem;" />
+        <button type="button" id="btn-send-note" class="btn btn-primary" style="border-radius:999px; padding:0.5rem 1.1rem; font-weight:900;">Send</button>
       </div>
-      <div>
-        <label for="document_url">Tautan Dokumen PDF / Docs (Opsional)</label>
-        <input id="document_url" name="document_url" type="url" placeholder="https://..." />
+      <div style="display:flex; flex-wrap:wrap; gap:0.5rem; justify-content:flex-end; padding-top:0.65rem; border-top:1.5px dashed #CBD5E1;">
+        <button type="button" id="btn-satukan-notes" class="btn btn-primary" style="background:#15803D; border-radius:999px; font-weight:900; padding:0.5rem 1.15rem;">Satukan Menjadi Paragraf &amp; Poin Utuh</button>
       </div>
-      <div style="display:flex; align-items:flex-end;">
-        <button type="submit" class="btn btn-primary">Simpan &amp; Sinkronkan ke Apps Script</button>
+      <div id="ntl-compiled-box" style="display:none; margin-top:1.1rem; padding:1rem; background:#F0FDF4; border:2px solid #15803D; border-radius:0.95rem;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.5rem;">
+          <strong style="font-size:13.5px; color:#14532D;">Hasil Penyatuan Notulensi (Dapat Diedit Sebelum Diunduh / Diunggah)</strong>
+          <button type="button" id="btn-dl-notulensi-doc" class="btn btn-secondary" style="padding:0.35rem 0.75rem; font-size:11.5px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px; background:#FFFFFF;">Unduh Soft File (.doc)</button>
+        </div>
+        <form method="POST" id="ntl-save-form" style="margin:0;">
+          <input type="hidden" name="action" value="save_notulensi" />
+          <input type="hidden" id="ntl-hidden-title" name="meeting_title" value="" />
+          <input type="hidden" id="ntl-publish-flag" name="publish_portal" value="0" />
+          <textarea id="ntl-compiled-textarea" name="compiled_text" rows="10" style="width:100%; background:#FFFFFF; border:1.5px solid #0B1220; border-radius:0.75rem; padding:0.75rem; font-size:13px; line-height:1.6; margin-bottom:0.75rem;"></textarea>
+          <div style="display:flex; flex-wrap:wrap; gap:0.55rem; justify-content:flex-end;">
+            <button type="submit" onclick="document.getElementById('ntl-publish-flag').value='0'; document.getElementById('ntl-hidden-title').value=document.getElementById('ntl_meeting_title').value;" class="btn btn-secondary" style="border:1.5px solid #0B1220; border-radius:999px; font-weight:800; background:#FFFFFF;">Simpan ke Arsip Saja</button>
+            <button type="submit" onclick="document.getElementById('ntl-publish-flag').value='1'; document.getElementById('ntl-hidden-title').value=document.getElementById('ntl_meeting_title').value;" class="btn btn-primary" style="border-radius:999px; font-weight:900; background:#0044CC;">Unggah ke Beranda Portal Mahasiswa</button>
+          </div>
+        </form>
       </div>
-    </form>
+    </div>
+    <div class="card" style="border:2px solid #0B1220; border-radius:1.15rem;">
+      <h2 style="margin:0 0 0.75rem; font-size:1.1rem; font-weight:900;">Arsip Notulensi Rapat ({notulensiList.length})</h2>
+      {notulensiList.length === 0 ? (<p style="color:var(--muted); margin:0;">Belum ada notulensi rapat tersimpan.</p>) : (<div style="display:grid; gap:0.75rem;">{notulensiList.map((n: any) => (<article style="padding:0.9rem; border:1.5px solid #CBD5E1; border-radius:0.85rem; background:#F8FAFC;"><div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.35rem;"><strong style="font-size:14px; color:#0B1220;">{n.subject}</strong><span class="badge badge-cyan">{n.reference_number}</span></div><div style="font-size:12.5px; color:#334155; white-space:pre-line; line-height:1.55;">{n.body_notes}</div></article>))}</div>)}
+    </div>
+  </section>
+  <section id="sec-panel-agenda" style={activeMode === 'agenda' ? 'display:block;' : 'display:none;'}>
+    {perms.canManageLetters && (
+      <div class="card" style="margin-bottom:1.5rem; border:2px solid #0B1220; border-radius:1.15rem;">
+        <h2 style="margin:0 0 0.75rem; font-size:1.15rem; font-weight:900;">Tambah Agenda Kegiatan Baru</h2>
+        <form method="POST" class="grid grid-2" style="gap:0.75rem;">
+          <input type="hidden" name="action" value="create_agenda" />
+          <div><label for="agd_title">Nama / Judul Agenda</label><input id="agd_title" name="agenda_title" type="text" placeholder="Contoh: Rapat Kerja BPH & Evaluasi Bulanan" required /></div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">
+            <div><label for="agd_date">Tanggal</label><input id="agd_date" name="event_date" type="date" value={todayStr} required /></div>
+            <div><label for="agd_time">Waktu (Opsional)</label><input id="agd_time" name="event_time" type="time" value="13:00" /></div>
+          </div>
+          <div><label for="agd_loc">Tempat / Lokasi</label><input id="agd_loc" name="location" type="text" placeholder="Ruang Kelas / Google Meet / Auditorium" /></div>
+          <div><label for="agd_desc">Keterangan Singkat Agenda</label><input id="agd_desc" name="description" type="text" placeholder="Pembahasan program kerja & koordinasi divisi" /></div>
+          <div style="grid-column:1 / -1; display:flex; justify-content:flex-end;"><button type="submit" class="btn btn-primary" style="border-radius:999px; font-weight:900;">Simpan Agenda &amp; Tampilkan di Beranda</button></div>
+        </form>
+      </div>
+    )}
+    <div class="grid grid-2" style="gap:1.25rem;">
+      <div class="card" style="border:2px solid #15803D; border-radius:1.15rem; background:#F0FDF4;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+          <h2 style="margin:0; font-size:1.1rem; font-weight:900; color:#14532D;">Agenda Akan Datang</h2>
+          <span class="badge" style="background:#DCFCE7; color:#14532D; border:1px solid #15803D;">{upcomingAgendas.length} Agenda</span>
+        </div>
+        {upcomingAgendas.length === 0 ? (<p style="color:#166534; font-size:13px; margin:0;">Belum ada agenda mendatang yang dijadwalkan.</p>) : (<div style="display:grid; gap:0.65rem;">{upcomingAgendas.map((ag: any) => (<div style="background:#FFFFFF; border:1.5px solid #15803D; border-radius:0.85rem; padding:0.75rem;"><div style="font-size:11px; font-weight:800; color:#15803D;">{ag.date_label}</div><div style="font-size:14px; font-weight:900; color:#0B1220; margin:0.15rem 0;">{ag.title}</div><div style="font-size:12px; color:#0284C7; font-weight:700;">Lokasi: {ag.location}</div>{ag.description && <p style="margin:0.3rem 0 0; font-size:12px; color:#475569;">{ag.description}</p>}</div>))}</div>)}
+      </div>
+      <div class="card" style="border:2px solid #0B1220; border-radius:1.15rem; background:#F8FAFC;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+          <h2 style="margin:0; font-size:1.1rem; font-weight:900; color:#0B1220;">Agenda Telah Lalu</h2>
+          <span class="badge">{pastAgendas.length} Arsip</span>
+        </div>
+        {pastAgendas.length === 0 ? (<p style="color:var(--muted); font-size:13px; margin:0;">Belum ada riwayat agenda yang telah selesai.</p>) : (<div style="display:grid; gap:0.65rem;">{pastAgendas.map((ag: any) => (<div style="background:#FFFFFF; border:1.5px solid #CBD5E1; border-radius:0.85rem; padding:0.75rem;"><div style="font-size:11px; font-weight:800; color:#64748B;">{ag.date_label}</div><div style="font-size:14px; font-weight:900; color:#0B1220; margin:0.15rem 0;">{ag.title}</div><div style="font-size:12px; color:#475569;">Lokasi: {ag.location}</div>{ag.description && <p style="margin:0.3rem 0 0; font-size:12px; color:#64748B;">{ag.description}</p>}</div>))}</div>)}
+      </div>
+    </div>
+  </section>
+  <div id="sigpad-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none; position:fixed; inset:0; background:rgba(11,18,32,.6); z-index:9999; align-items:center; justify-content:center; padding:1rem;">
+    <div style="background:#FFFFFF; border:2.5px solid #0B1220; border-radius:1.1rem; max-width:400px; width:100%; padding:1.1rem; box-shadow:6px 6px 0 #0B1220;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.55rem;">
+        <strong style="font-size:14px;">Gambar Tanda Tangan Digital</strong>
+        <button type="button" onclick="document.getElementById('sigpad-modal').style.display='none';" style="background:#F1F5F9; border:1.5px solid #0B1220; border-radius:0.45rem; padding:0.1rem 0.5rem; font-weight:900; cursor:pointer;">X</button>
+      </div>
+      <canvas id="sigpad-canvas" width="340" height="110" class="sig-pad-canvas"></canvas>
+      <div style="display:flex; gap:0.5rem; margin-top:0.75rem;">
+        <button type="button" id="sigpad-clear" class="btn btn-secondary" style="flex:1; border:1.5px solid #0B1220; border-radius:999px; font-weight:800;">Hapus</button>
+        <button type="button" id="sigpad-apply" class="btn btn-primary" style="flex:1.4; border-radius:999px; font-weight:900; background:#15803D;">Gunakan TTD</button>
+      </div>
+    </div>
   </div>
-
-  <div class="card">
-    <h2 style="margin:0 0 0.75rem; font-size:1.15rem;">Arsip Surat &amp; Notulensi</h2>
-    <table>
-      <thead>
-        <tr>
-          <th>Kode / Nomor</th>
-          <th>Jenis</th>
-          <th>Perihal / Agenda</th>
-          <th>Tujuan / Peserta</th>
-          <th>Pemohon</th>
-          <th>Status</th>
-          {perms.canManageLetters && <th>Tindakan Sekretaris</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {(letters ?? []).length === 0 ? (
-          <tr><td colspan="7" style="color:var(--muted);">Belum ada arsip surat maupun notulensi.</td></tr>
-        ) : (
-          (letters ?? []).map((l: any) => (
-            <tr>
-              <td>{l.reference_number}</td>
-              <td><span class="badge badge-cyan">{l.letter_type}</span></td>
-              <td>
-                <strong>{l.subject}</strong>
-                {l.body_notes && <div style="font-size:0.82rem; color:var(--muted); margin-top:0.2rem;">{l.body_notes}</div>}
-              </td>
-              <td>{l.recipient}</td>
-              <td>{l.requester?.full_name ?? '-'}</td>
-              <td><span class="badge">{l.status}</span></td>
-              {perms.canManageLetters && (
-                <td>
-                  <form method="POST" style="display:flex; gap:0.35rem; margin:0;">
-                    <input type="hidden" name="action" value="update_status" />
-                    <input type="hidden" name="letter_id" value={l.id} />
-                    <select name="status" style="width:auto; padding:0.3rem;">
-                      <option value="pending" selected={l.status === 'pending'}>pending</option>
-                      <option value="diproses" selected={l.status === 'diproses'}>diproses</option>
-                      <option value="selesai" selected={l.status === 'selesai'}>selesai</option>
-                      <option value="arsip" selected={l.status === 'arsip'}>arsip</option>
-                    </select>
-                    <button type="submit" class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.78rem;">Update</button>
-                  </form>
-                </td>
-              )}
-            </tr>
-          ))
-        )}
-      </tbody>
-    </table>
-  </div>
+  <script is:inline>
+  (function(){
+    var navBtns = Array.prototype.slice.call(document.querySelectorAll(".sec-nav-btn"));
+    var panels = { surat: document.getElementById("sec-panel-surat"), notulensi: document.getElementById("sec-panel-notulensi"), agenda: document.getElementById("sec-panel-agenda") };
+    navBtns.forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var target = btn.getAttribute("data-sec-tab");
+        navBtns.forEach(function(b){ b.classList.remove("active"); });
+        btn.classList.add("active");
+        Object.keys(panels).forEach(function(k){ if (panels[k]) panels[k].style.display = (k === target) ? "block" : "none"; });
+        var u = new URL(window.location.href); u.searchParams.set("mode", target); window.history.replaceState(null, "", u.toString());
+      });
+    });
+    var activeSigRow = null, canvas = document.getElementById("sigpad-canvas"), ctx = canvas ? canvas.getContext("2d") : null, drawing = false;
+    if (ctx) { ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.strokeStyle = "#0B1220"; }
+    function getPos(e) { var r = canvas.getBoundingClientRect(); var cx = e.touches ? e.touches[0].clientX : e.clientX; var cy = e.touches ? e.touches[0].clientY : e.clientY; return { x: (cx - r.left) * (canvas.width / r.width), y: (cy - r.top) * (canvas.height / r.height) }; }
+    if (canvas && ctx) {
+      canvas.addEventListener("pointerdown", function(e){ drawing = true; var p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+      canvas.addEventListener("pointermove", function(e){ if (!drawing) return; var p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+      window.addEventListener("pointerup", function(){ drawing = false; });
+    }
+    var clrPad = document.getElementById("sigpad-clear"); if (clrPad && ctx && canvas) clrPad.addEventListener("click", function(){ ctx.clearRect(0, 0, canvas.width, canvas.height); });
+    var appPad = document.getElementById("sigpad-apply"); if (appPad && canvas) appPad.addEventListener("click", function(){ if (activeSigRow) { var th = activeSigRow.querySelector(".sig-thumb"); if (th) { th.src = canvas.toDataURL("image/png"); th.style.display = "inline-block"; } updateLetterPreview(); } document.getElementById("sigpad-modal").style.display = "none"; });
+    function fmtIndoDate(iso) { if (!iso) return ""; var d = new Date(iso + "T00:00:00"); return isNaN(d.getTime()) ? iso : d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }); }
+    function updateLetterPreview() {
+      var elN = document.getElementById("srt_number"), elT = document.getElementById("srt_tujuan"), elK = document.getElementById("srt_kepada"), elTmp = document.getElementById("srt_tempat"), elTgl = document.getElementById("srt_tanggal"), elIsi = document.getElementById("srt_isi");
+      var vNum = (elN && elN.value) ? elN.value : "001/BPH-BIO26/XII/2026";
+      var vTuj = (elT && elT.value) ? elT.value : "-";
+      var vKep = (elK && elK.value) ? elK.value : "-";
+      var vTmp = (elTmp && elTmp.value) ? elTmp.value : "Cirebon";
+      var vTgl = fmtIndoDate(elTgl ? elTgl.value : "");
+      var vIsi = (elIsi && elIsi.value) ? elIsi.value : "Isi surat akan tampil secara otomatis di sini...";
+      var pN = document.getElementById("pv-nomor"); if (pN) pN.textContent = vNum;
+      var pT = document.getElementById("pv-tujuan"); if (pT) pT.textContent = vTuj;
+      var pK = document.getElementById("pv-kepada"); if (pK) pK.textContent = vKep;
+      var pTT = document.getElementById("pv-tempat-tgl"); if (pTT) pTT.textContent = [vTmp, vTgl].filter(Boolean).join(", ");
+      var pI = document.getElementById("pv-isi"); if (pI) pI.textContent = vIsi;
+      var sigRow = document.getElementById("pv-sig-row");
+      if (sigRow) {
+        var rows = Array.prototype.slice.call(document.querySelectorAll("#sig-rows-body tr.sig-row"));
+        sigRow.innerHTML = rows.map(function(tr){
+          var role = tr.querySelector(".sig-role").value, name = tr.querySelector(".sig-name").value, nim = tr.querySelector(".sig-nim").value, th = tr.querySelector(".sig-thumb");
+          var hasImg = th && th.src && th.style.display !== "none";
+          var imgHtml = hasImg ? '<img src="' + th.src + '" style="height:56px;max-width:140px;object-fit:contain;display:block;margin:6px auto;" />' : '<div style="height:56px;"></div>';
+          return '<td style="padding:0.5rem;vertical-align:top;border:none;"><div>' + role + '</div>' + imgHtml + '<div style="font-weight:bold;text-decoration:underline;">' + name + '</div><div>' + nim + '</div></td>';
+        }).join("");
+      }
+    }
+    ["srt_number", "srt_tujuan", "srt_kepada", "srt_tempat", "srt_tanggal", "srt_isi"].forEach(function(id){ var el = document.getElementById(id); if (el) el.addEventListener("input", updateLetterPreview); });
+    var refBtn = document.getElementById("btn-refresh-preview"); if (refBtn) refBtn.addEventListener("click", updateLetterPreview);
+    document.addEventListener("click", function(ev){
+      var op = ev.target && ev.target.closest ? ev.target.closest(".btn-open-sigpad") : null;
+      if (op) { activeSigRow = op.closest("tr.sig-row"); if (ctx && canvas) ctx.clearRect(0, 0, canvas.width, canvas.height); document.getElementById("sigpad-modal").style.display = "flex"; return; }
+      var dl = ev.target && ev.target.closest ? ev.target.closest(".btn-del-sig") : null;
+      if (dl) { var tr = dl.closest("tr.sig-row"); if (tr) { tr.remove(); updateLetterPreview(); } return; }
+    });
+    document.addEventListener("change", function(ev){
+      if (ev.target && ev.target.classList && ev.target.classList.contains("sig-upload-inp")) {
+        var f = ev.target.files ? ev.target.files[0] : null; var tr = ev.target.closest("tr.sig-row");
+        if (f && tr) { var r = new FileReader(); r.onload = function(e){ var th = tr.querySelector(".sig-thumb"); if (th) { th.src = e.target.result; th.style.display = "inline-block"; } updateLetterPreview(); }; r.readAsDataURL(f); }
+      }
+    });
+    document.addEventListener("input", function(ev){ if (ev.target && ev.target.closest && ev.target.closest("#sig-rows-body")) updateLetterPreview(); });
+    var addS = document.getElementById("btn-add-signer");
+    if (addS) addS.addEventListener("click", function(){
+      var tb = document.getElementById("sig-rows-body"); if (!tb) return;
+      var tr = document.createElement("tr"); tr.className = "sig-row";
+      tr.innerHTML = '<td style="padding:0.4rem;"><input type="text" class="sig-role" value="Mengetahui," style="font-size:12px;padding:0.35rem;" /></td><td style="padding:0.4rem;"><input type="text" class="sig-name" placeholder="Nama Lengkap" style="font-size:12px;padding:0.35rem;" /></td><td style="padding:0.4rem;"><input type="text" class="sig-nim" placeholder="NIM / NIP" style="font-size:12px;padding:0.35rem;" /></td><td style="padding:0.4rem;"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.35rem;"><button type="button" class="btn-open-sigpad" style="padding:0.28rem 0.55rem;font-size:11px;font-weight:800;border:1.5px solid #0B1220;border-radius:0.5rem;background:#FEF9C3;cursor:pointer;">Gambar TTD</button><label style="padding:0.28rem 0.55rem;font-size:11px;font-weight:800;border:1.5px solid #CBD5E1;border-radius:0.5rem;background:#F1F5F9;cursor:pointer;margin:0;">Unggah<input type="file" accept="image/*" class="sig-upload-inp" style="display:none;" /></label><img class="sig-thumb" src="" alt="" style="display:none;height:34px;border:1px solid #CBD5E1;border-radius:4px;" /></div></td><td style="padding:0.4rem;text-align:center;"><button type="button" class="btn-del-sig" style="background:#FEE2E2;color:#B91C1C;border:1px solid #FCA5A5;border-radius:0.4rem;padding:0.2rem 0.5rem;font-weight:800;cursor:pointer;">X</button></td>';
+      tb.appendChild(tr); updateLetterPreview();
+    });
+    var pdfB = document.getElementById("btn-export-letter-pdf"); if (pdfB) pdfB.addEventListener("click", function(){ updateLetterPreview(); window.print(); });
+    var docB = document.getElementById("btn-export-letter-docx"); if (docB) docB.addEventListener("click", function(){ updateLetterPreview(); var sh = document.getElementById("letter-print-sheet"); if (!sh) return; var h = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body style="font-family:Times New Roman,serif;">' + sh.innerHTML + '</body></html>'; var b = new Blob(['\ufeff', h], { type: "application/msword" }); var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "Surat_Resmi_BPH26.doc"; a.click(); });
+    updateLetterPreview();
+    var chatMsgs = [], feedEl = document.getElementById("ntl-chat-feed"), chatInp = document.getElementById("ntl-chat-input");
+    function renderChat() {
+      if (!feedEl) return;
+      if (chatMsgs.length === 0) { feedEl.innerHTML = '<div style="text-align:center;color:#64748B;font-size:12px;margin:auto;">Ketik kalimat pendek di bawah lalu tekan Send atau tombol Enter...</div>'; return; }
+      feedEl.innerHTML = chatMsgs.map(function(m, i){ return '<div class="chat-bubble"><div>' + m.text + '</div><div class="chat-meta"><span>' + m.time + '</span><button type="button" data-del-msg="' + i + '" style="background:none;border:none;color:#B91C1C;font-weight:800;cursor:pointer;padding:0;">hapus</button></div></div>'; }).join("");
+      feedEl.scrollTop = feedEl.scrollHeight;
+    }
+    function pushMsg() { if (!chatInp) return; var t = chatInp.value.trim(); if (!t) return; chatMsgs.push({ text: t, time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) }); chatInp.value = ""; renderChat(); }
+    var sBtn = document.getElementById("btn-send-note"); if (sBtn) sBtn.addEventListener("click", pushMsg);
+    if (chatInp) chatInp.addEventListener("keydown", function(e){ if (e.key === "Enter") { e.preventDefault(); pushMsg(); } });
+    if (feedEl) feedEl.addEventListener("click", function(e){ var d = e.target && e.target.closest ? e.target.closest("button[data-del-msg]") : null; if (d) { chatMsgs.splice(Number(d.getAttribute("data-del-msg")), 1); renderChat(); } });
+    var cBtn = document.getElementById("btn-clear-chat"); if (cBtn) cBtn.addEventListener("click", function(){ chatMsgs = []; renderChat(); var bx = document.getElementById("ntl-compiled-box"); if (bx) bx.style.display = "none"; });
+    var satBtn = document.getElementById("btn-satukan-notes");
+    if (satBtn) satBtn.addEventListener("click", function(){
+      if (chatMsgs.length === 0) { alert("Kirim minimal 1 kalimat catatan rapat terlebih dahulu sebelum menekan Satukan."); return; }
+      var ttlEl = document.getElementById("ntl_meeting_title");
+      var ttl = (ttlEl && ttlEl.value.trim()) ? ttlEl.value.trim() : "Pertemuan Koordinasi Angkatan";
+      var tgl = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      var sents = chatMsgs.map(function(m){ var s = m.text.trim(); s = s.charAt(0).toUpperCase() + s.slice(1); return /[.!?]$/.test(s) ? s : s + "."; });
+      var paras = []; for (var i = 0; i < sents.length; i += 3) { paras.push(sents.slice(i, i + 3).join(" ")); }
+      var pts = sents.map(function(s, idx){ return (idx + 1) + ". " + s; }).join("\n");
+      var out = ["NOTULENSI " + ttl.toUpperCase(), "Hari/Tanggal: " + tgl, "", "I. RINGKASAN PEMBAHASAN", paras.join("\n\n"), "", "II. URAIAN POIN & TINDAK LANJUT", pts].join("\n");
+      var ta = document.getElementById("ntl-compiled-textarea"); var bx = document.getElementById("ntl-compiled-box");
+      if (ta) ta.value = out; if (bx) bx.style.display = "block";
+    });
+    var dlN = document.getElementById("btn-dl-notulensi-doc"); if (dlN) dlN.addEventListener("click", function(){ var ta = document.getElementById("ntl-compiled-textarea"); var txt = ta ? ta.value.replace(/\n/g, '<br/>') : ""; var h = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body style="font-family:Calibri,sans-serif;">' + txt + '</body></html>'; var b = new Blob(['\ufeff', h], { type: "application/msword" }); var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "Notulensi_Rapat_BPH26.doc"; a.click(); });
+  })();
+  </script>
 </BaseLayout>
