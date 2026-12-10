@@ -21,9 +21,9 @@ if (Astro.request.method === 'POST') {
     const recipient = String(form.get('recipient') ?? '').trim();
     const place = String(form.get('place') ?? '').trim();
     const letterDate = String(form.get('letter_date') ?? '').trim();
-    const bodyNotes = String(form.get('body_notes') ?? '').trim();
+    const bodyNotes = String(form.get('body_notes') ?? '').trim(); const sigPayload = String(form.get('sig_payload') ?? '').trim();
     const meta = [place, letterDate].filter(Boolean).join(', ');
-    const fullNotes = [meta ? `[${meta}]` : '', bodyNotes].filter(Boolean).join('\n');
+    const topNotes = [meta ? `[${meta}]` : '', bodyNotes].filter(Boolean).join('\n'); const fullNotes = sigPayload ? (topNotes + String.fromCharCode(10) + '---SIG---' + String.fromCharCode(10) + sigPayload) : topNotes;
     if (subject && recipient) {
       await supabase.from('letters').insert({ reference_number: referenceNumber, letter_type: letterType, subject, recipient, body_notes: fullNotes, status: perms.canManageLetters ? 'selesai' : 'pending', requested_by: profile.id, handled_by: perms.canManageLetters ? profile.id : null });
       await dispatchToAppsScript('SEKRETARIS_SURAT_NOTULENSI', 'Administrasi_Surat_Notulensi', { actor_name: profile.full_name, nim: profile.nim, letter_type: letterType, reference_number: referenceNumber, subject, recipient });
@@ -124,8 +124,8 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
         </div>
       </div>
       <form method="POST" id="letter-editor-form" class="grid grid-2" style="gap:0.8rem;">
-        <input type="hidden" name="sig_payload" id="srt_sig_payload" value="" /> class="grid grid-2" style="gap:0.8rem;">
         <input type="hidden" name="action" value="create_surat" />
+        <input type="hidden" name="sig_payload" id="srt_sig_payload" value="" />
         <input type="hidden" name="letter_type" value={perms.canManageLetters ? 'surat_keluar' : 'permintaan_surat'} />
         <div><label for="srt_number">Nomor Surat</label><input id="srt_number" name="reference_number" type="text" placeholder="001/BPH-BIO26/XII/2026" required /></div>
         <div><label for="srt_tujuan">Tujuan</label><input id="srt_tujuan" name="subject" type="text" placeholder="Permohonan Peminjaman Ruang / Undangan Rapat" required /></div>
@@ -143,7 +143,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
           </tbody></table></div>
         </div>
         <div style="grid-column:1 / -1; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.65rem;">
-          <button type="button" id="btn-refresh-preview" class="btn btn-secondary" style="border:1.5px solid #0B1220; border-radius:999px; font-weight:800;">Perbarui Pratinjau</button><button type="button" class="btn btn-secondary btn-inline-ttd" data-id={l.id} style="padding:0.25rem 0.55rem; font-size:11px; font-weight:800; border:1.5px solid #0284C7; background:#E0F2FE; color:#0369A1; border-radius:999px;">Link TTD Pejabat</button>
+          <button type="button" id="btn-refresh-preview" class="btn btn-secondary" style="border:1.5px solid #0B1220; border-radius:999px; font-weight:800;">Perbarui Pratinjau</button>
           <button type="submit" class="btn btn-primary" style="border-radius:999px; font-weight:900;">Simpan Surat ke Arsip</button>
         </div>
       </form>
@@ -151,7 +151,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
     <div class="card" style="margin-bottom:1.5rem; border:2px solid #0B1220; border-radius:1.15rem; background:#F8FAFC;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;"><strong style="font-size:13px; color:#0B1220;">Pratinjau Dokumen Surat Resmi (Siap Cetak PDF / Docs)</strong><span class="badge badge-cyan">A4 Format</span></div>
       <div id="letter-print-sheet" style="background:#FFFFFF; border:1px solid #CBD5E1; padding:2rem; border-radius:0.5rem; font-family:Times New Roman, Times, serif; color:#000000; line-height:1.55;">
-        <div style="display:flex; justify-content:center; align-items:center; gap:2.75rem; border-bottom:3px double #000000; padding-top:0.25rem; padding-bottom:0.35rem; margin-bottom:1.25rem;"><img id="pv-logo-left" src={logoProdiUrl} alt="Logo Prodi" style="width:86px; height:86px; min-width:86px; max-width:none; object-fit:contain; flex-shrink:0;" /><div style="text-align:center;"><div style="font-size:13px; font-weight:bold;">BADAN PENGURUS HARIAN ANGKATAN 2026</div><div style="font-size:15px; font-weight:bold;">PROGRAM STUDI BIOTEKNOLOGI - UIN SIBER SYEKH NURJATI CIREBON</div><div style="font-size:11px; font-style:italic;">Jl. Perjuangan ByPass Sunyaragi, Kec. Kesambi, Kota Cirebon, Jawa Barat 45131</div></div><img id="pv-logo-right" src={logoAktUrl} alt="Logo Angkatan" style="width:86px; height:86px; min-width:86px; max-width:none; object-fit:contain; flex-shrink:0;" /></div>
+        <div style="display:flex; justify-content:center; align-items:center; gap:2.75rem; border-bottom:3px double #000000; padding-top:0.25rem; padding-bottom:0.35rem; margin-bottom:1.25rem;"><img id="pv-logo-left" src={logoProdiUrl} alt="Logo Prodi" style="width:86px; height:86px; min-width:86px; max-width:none; object-fit:contain; flex-shrink:0;" /><div style="text-align:center;"><div style="font-size:13px; font-weight:bold;">BADAN PENGURUS HARIAN ANGKATAN 2026</div><div style="font-size:15px; font-weight:bold;">PROGRAM STUDI BIOTEKNOLOGI - UIN SIBER SYEKH NURJATI CIREBON</div><div style="font-size:11px; font-style:italic;">Jl. Perjuangan By Pass Sunyaragi, Kesambi, Kota Cirebon, Jawa Barat</div></div><img id="pv-logo-right" src={logoAktUrl} alt="Logo Angkatan" style="width:86px; height:86px; min-width:86px; max-width:none; object-fit:contain; flex-shrink:0;" /></div>
         <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:1rem; font-size:13.5px;">
           <table style="border-collapse:collapse; width:auto;"><tr><td style="padding:1px 8px 1px 0; border:none;">Nomor</td><td style="padding:1px 6px; border:none;">:</td><td id="pv-nomor" style="padding:1px 0; border:none;">001/BPH-BIO26/XII/2026</td></tr><tr><td style="padding:1px 8px 1px 0; border:none;">Tujuan</td><td style="padding:1px 6px; border:none;">:</td><td id="pv-tujuan" style="padding:1px 0; border:none; font-weight:bold;">-</td></tr></table>
           <div id="pv-tempat-tgl" style="text-align:right;">Cirebon, {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
@@ -164,10 +164,10 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
     <div class="card" style="border:2px solid #0B1220; border-radius:1.15rem;">
       <h2 style="margin:0 0 0.75rem; font-size:1.1rem; font-weight:900;">Arsip Surat Menyurat ({suratList.length})</h2>
       <div style="overflow-x:auto;">
-        <table><thead><tr><th>Nomor Surat</th><th>Tujuan</th><th>Kepada</th><th>Status</th><th>Aksi Arsip</th>{perms.canManageLetters && <th>Tindakan</th>}</tr></thead>
+        <table><thead><tr><th>Nomor Surat</th><th>Tujuan</th><th>Kepada</th><th>Status</th>{perms.canManageLetters && <th>Tindakan</th>}</tr></thead>
           <tbody>
-            {suratList.length === 0 ? (<tr><td colspan="6" style="color:var(--muted);">Belum ada arsip surat.</td></tr>) : (suratList.map((l: any) => (
-              <tr><td><strong>{l.reference_number}</strong></td><td><div><strong>{l.subject}</strong></div>{l.body_notes && <div style="font-size:0.8rem; color:var(--muted); margin-top:0.2rem; white-space:pre-line;">{l.body_notes.slice(0, 140)}</div>}</td><td>{l.recipient}</td><td><span class="badge badge-cyan">{l.status}</span></td><td><div style="display:flex; gap:0.3rem; flex-wrap:wrap;"><button type="button" class="btn btn-secondary btn-pv-arc-surat" data-ref={l.reference_number} data-subj={l.subject} data-rec={l.recipient} data-notes={l.body_notes ?? ''} style="padding:0.25rem 0.55rem; font-size:11px; font-weight:800; border:1.5px solid #15803D; background:#DCFCE7; color:#14532D; border-radius:999px;">Pratinjau</button></div></td>{perms.canManageLetters && (<td><form method="POST" style="display:flex; gap:0.35rem; margin:0;"><input type="hidden" name="action" value="update_status" /><input type="hidden" name="letter_id" value={l.id} /><select name="status" style="width:auto; padding:0.28rem; font-size:12px;"><option value="pending" selected={l.status === 'pending'}>pending</option><option value="diproses" selected={l.status === 'diproses'}>diproses</option><option value="selesai" selected={l.status === 'selesai'}>selesai</option><option value="arsip" selected={l.status === 'arsip'}>arsip</option></select><button type="submit" class="btn btn-secondary" style="padding:0.28rem 0.55rem; font-size:11.5px;">Update</button></form></td>)}</tr>
+            {suratList.length === 0 ? (<tr><td colspan="5" style="color:var(--muted);">Belum ada arsip surat.</td></tr>) : (suratList.map((l: any) => (
+              <tr><td><strong>{l.reference_number}</strong></td><td><div><strong>{l.subject}</strong></div>{l.body_notes && <div style="font-size:0.8rem; color:var(--muted); margin-top:0.2rem; white-space:pre-line;">{l.body_notes.slice(0, 140)}</div>}</td><td>{l.recipient}</td><td><span class="badge badge-cyan">{l.status}</span></td><td style="white-space:nowrap; display:flex; gap:0.3rem; flex-wrap:wrap;"><button type="button" class="btn btn-secondary btn-pv-arc-surat" data-ref={l.reference_number} data-subj={l.subject} data-rec={l.recipient} data-notes={l.body_notes ?? ''} style="padding:0.25rem 0.55rem; font-size:11px; font-weight:800; border:1.5px solid #15803D; background:#DCFCE7; color:#14532D; border-radius:999px;">Pratinjau</button><button type="button" class="btn btn-secondary btn-inline-ttd" data-id={l.id} style="padding:0.25rem 0.55rem; font-size:11px; font-weight:800; border:1.5px solid #0284C7; background:#E0F2FE; color:#0369A1; border-radius:999px;">Link TTD Pejabat</button></td>{perms.canManageLetters && (<td><form method="POST" style="display:flex; gap:0.35rem; margin:0;"><input type="hidden" name="action" value="update_status" /><input type="hidden" name="letter_id" value={l.id} /><select name="status" style="width:auto; padding:0.28rem; font-size:12px;"><option value="pending" selected={l.status === 'pending'}>pending</option><option value="diproses" selected={l.status === 'diproses'}>diproses</option><option value="selesai" selected={l.status === 'selesai'}>selesai</option><option value="arsip" selected={l.status === 'arsip'}>arsip</option></select><button type="submit" class="btn btn-secondary" style="padding:0.28rem 0.55rem; font-size:11.5px;">Update</button></form></td>)}</tr>
             )))}
           </tbody></table>
       </div>
@@ -207,7 +207,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
     </div>
     <div class="card" style="border:2px solid #0B1220; border-radius:1.15rem;">
       <h2 style="margin:0 0 0.75rem; font-size:1.1rem; font-weight:900;">Arsip Notulensi Rapat ({notulensiList.length})</h2>
-      {notulensiList.length === 0 ? (<p style="color:var(--muted); margin:0;">Belum ada notulensi rapat tersimpan.</p>) : (<div style="display:grid; gap:0.75rem;">{notulensiList.map((n: any) => (<article style="padding:0.9rem; border:1.5px solid #CBD5E1; border-radius:0.85rem; background:#F8FAFC;"><div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.35rem;"><strong style="font-size:14px; color:#0B1220;">{n.subject}</strong><div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;"><span class="badge badge-cyan">{n.reference_number}</span><button type="button" class="btn btn-secondary btn-pv-ntl-arc" data-ref={n.reference_number} data-subj={n.subject} data-notes={n.body_notes ?? ''} style="padding:0.22rem 0.6rem; font-size:11px; font-weight:800; border:1.5px solid #15803D; background:#DCFCE7; color:#14532D; border-radius:999px;">Pratinjau</button></div></div><div style="font-size:12.5px; color:#334155; white-space:pre-line; line-height:1.55;">{n.body_notes}</div></article>))}</div>)}
+      {notulensiList.length === 0 ? (<p style="color:var(--muted); margin:0;">Belum ada notulensi rapat tersimpan.</p>) : (<div style="display:grid; gap:0.75rem;">{notulensiList.map((n: any) => (<article style="padding:0.9rem; border:1.5px solid #CBD5E1; border-radius:0.85rem; background:#F8FAFC;"><div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.35rem;"><strong style="font-size:14px; color:#0B1220;">{n.subject}</strong><span class="badge badge-cyan">{n.reference_number}</span></div><div style="font-size:12.5px; color:#334155; white-space:pre-line; line-height:1.55;">{n.body_notes}</div></article>))}</div>)}
     </div>
   </section>
   <section id="sec-panel-agenda" style={activeMode === 'agenda' ? 'display:block;' : 'display:none;'}>
@@ -255,19 +255,6 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
         <button type="button" id="sigpad-clear" class="btn btn-secondary" style="flex:1; border:1.5px solid #0B1220; border-radius:999px; font-weight:800;">Hapus</button>
         <button type="button" id="sigpad-apply" class="btn btn-primary" style="flex:1.4; border-radius:999px; font-weight:900; background:#15803D;">Gunakan TTD</button>
       </div>
-    </div>
-  </div>
-  <div id="arc-preview-modal" onclick="if(event.target===this)this.style.display='none';" style="display:none; position:fixed; inset:0; background:rgba(11,18,32,.65); z-index:9999; align-items:center; justify-content:center; padding:1rem;">
-    <div style="background:#FFFFFF; border:2.5px solid #0B1220; border-radius:1.15rem; max-width:780px; width:100%; max-height:90vh; display:flex; flex-direction:column; box-shadow:8px 8px 0 #0B1220; overflow:hidden;">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; padding:0.85rem 1.15rem; background:#F8FAFC; border-bottom:2px solid #0B1220;">
-        <strong id="arc-modal-title" style="font-size:14px; font-weight:900; color:#0B1220;">Pratinjau Dokumen Arsip</strong>
-        <div style="display:flex; align-items:center; gap:0.4rem;">
-          <button type="button" id="arc-modal-dl-doc" class="btn btn-secondary" style="padding:0.3rem 0.7rem; font-size:11.5px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px; background:#FFFFFF;">Unduh (.doc)</button>
-          <button type="button" id="arc-modal-dl-pdf" class="btn btn-primary" style="padding:0.3rem 0.75rem; font-size:11.5px; font-weight:800; border-radius:999px; background:#0284C7;">Cetak / PDF</button>
-          <button type="button" onclick="document.getElementById('arc-preview-modal').style.display='none';" style="background:#FEE2E2; color:#B91C1C; border:1.5px solid #0B1220; border-radius:0.5rem; padding:0.2rem 0.55rem; font-weight:900; cursor:pointer;">X</button>
-        </div>
-      </div>
-      <div id="arc-modal-body" style="padding:1.5rem; overflow-y:auto; background:#FFFFFF; flex:1;"></div>
     </div>
   </div>
   <script is:inline>
@@ -369,83 +356,35 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
       if (ta) ta.value = out; if (bx) bx.style.display = "block";
     });
     var dlN = document.getElementById("btn-dl-notulensi-doc"); if (dlN) dlN.addEventListener("click", function(){ var ta = document.getElementById("ntl-compiled-textarea"); var txt = ta ? ta.value.replace(/\n/g, '<br/>') : ""; var h = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body style="font-family:Calibri,sans-serif;">' + txt + '</body></html>'; var b = new Blob(['\ufeff', h], { type: "application/msword" }); var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "Notulensi_Rapat_BPH26.doc"; a.click(); });
-    function buildArcHtml(btn) {
-      var ref = btn.getAttribute("data-ref") || "-";
-      var subj = btn.getAttribute("data-subj") || "-";
-      var rec = btn.getAttribute("data-rec") || "-";
-      var raw = btn.getAttribute("data-notes") || "";
-      var sigSplit = raw.split("\n---SIG---\n");
-      var mainRaw = sigSplit[0] || "";
-      var sigJson = sigSplit[1] || "";
-      var lines = mainRaw.split("\n");
-      var placeDate = "Cirebon", body = mainRaw;
-      if (lines[0] && lines[0].charAt(0) === "[" && lines[0].indexOf("]") > 1) { placeDate = lines[0].slice(1, lines[0].indexOf("]")); body = lines.slice(1).join("\n"); }
-      var signers = [];
-      try { if (sigJson) signers = JSON.parse(sigJson); } catch (_) {}
-      if (!Array.isArray(signers)) signers = [];
-      var sigCells = signers.map(function(sg){ var im = sg.img ? '<img src=\"'+sg.img+'\" style=\"height:56px;max-width:140px;object-fit:contain;display:block;margin:6px auto;\" />' : '<div style=\"height:56px;\"></div>'; return '<td style=\"padding:8px;vertical-align:top;text-align:center;border:none;\"><div>'+(sg.role||"")+'</div>'+im+'<div style=\"font-weight:bold;text-decoration:underline;\">'+(sg.name||"")+'</div><div>'+(sg.nim||"")+'</div></td>'; }).join("");
-      var sigTable = signers.length > 0 ? '<table style=\"width:100%;border-collapse:collapse;font-size:13px;margin-top:20px;\"><tr>'+sigCells+'</tr></table>' : "";
-      var lImg = document.getElementById("pv-logo-left"), rImg = document.getElementById("pv-logo-right");
-      var lSrc = lImg ? lImg.src : "", rSrc = rImg ? rImg.src : "";
-      return '<div style=\"font-family:Times New Roman,serif;color:#000;line-height:1.55;padding-bottom:24px;\"><table style=\"width:100%;border-bottom:3px double #000;margin-bottom:16px;\"><tr><td style=\"width:90px;text-align:center;border:none;\"><img src=\"'+lSrc+'\" width=\"80\" height=\"80\" /></td><td style=\"text-align:center;border:none;\"><div style=\"font-size:13px;font-weight:bold;\">BADAN PENGURUS HARIAN ANGKATAN 2026</div><div style=\"font-size:15px;font-weight:bold;\">PROGRAM STUDI BIOTEKNOLOGI - UIN SIBER SYEKH NURJATI CIREBON</div><div style=\"font-size:11px;font-style:italic;\">Jl. Perjuangan ByPass Sunyaragi, Kec. Kesambi, Kota Cirebon, Jawa Barat 45131</div></td><td style=\"width:90px;text-align:center;border:none;\"><img src=\"'+rSrc+'\" width=\"80\" height=\"80\" /></td></tr></table><table style=\"width:100%;margin-bottom:14px;font-size:13.5px;\"><tr><td style=\"border:none;\">Nomor : '+ref+'<br/>Tujuan : <b>'+subj+'</b></td><td style=\"text-align:right;vertical-align:top;border:none;\">'+placeDate+'</td></tr></table><div style=\"margin-bottom:14px;font-size:13.5px;\">Kepada Yth.<br/><b>'+rec+'</b><br/>di Tempat</div><div style=\"font-size:13.5px;text-align:justify;white-space:pre-line;margin-bottom:28px;\">'+body+'</div>'+sigTable+'</div>';
-    }
-    function syncSigPayload() {
-      var sp = document.getElementById("srt_sig_payload");
-      if (!sp) return;
-      var bodyEl = document.getElementById("sig-rows-body");
-      if (!bodyEl) return;
-      var trs = Array.prototype.slice.call(bodyEl.querySelectorAll("tr"));
-      var arr = trs.map(function(tr){
-        var ins = tr.querySelectorAll("input");
-        var th = tr.querySelector("img");
-        var imgSrc = (th && th.getAttribute("src") && th.style.display !== "none") ? th.getAttribute("src") : "";
-        return { role: ins[0] ? ins[0].value : "", name: ins[1] ? ins[1].value : "", nim: ins[2] ? ins[2].value : "", img: imgSrc };
-      }).filter(function(x){ return x.role || x.name || x.nim || x.img; });
-      sp.value = arr.length > 0 ? JSON.stringify(arr) : "";
-    }
-    var edForm = document.getElementById("letter-editor-form");
-    if (edForm) {
-      edForm.addEventListener("submit", syncSigPayload);
-      var subBtn = edForm.querySelector("button[type=submit]");
-      if (subBtn) { subBtn.addEventListener("pointerdown", syncSigPayload); subBtn.addEventListener("click", syncSigPayload); }
-    } if (edForm) edForm.addEventListener("submit", function(){ var rows = Array.prototype.slice.call(document.querySelectorAll("#sig-rows-body tr.sig-row")); var arr = rows.map(function(tr){ var th = tr.querySelector(".sig-thumb"); return { role: tr.querySelector(".sig-role").value, name: tr.querySelector(".sig-name").value, nim: tr.querySelector(".sig-nim").value, img: (th && th.src && th.style.display !== "none") ? th.src : "" }; }); var sp = document.getElementById("srt_sig_payload"); if (sp) sp.value = JSON.stringify(arr); });
-    document.addEventListener("click", function(ev){
-      var dBtn = ev.target && ev.target.closest ? ev.target.closest(".btn-dl-arc-doc") : null;
-      if (dBtn) { var h = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body>' + buildArcHtml(dBtn) + '</body></html>'; var b = new Blob(['\ufeff', h], { type: "application/msword" }); var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = (dBtn.getAttribute("data-ref") || "Arsip_Surat").replace(/[^a-zA-Z0-9_-]/g, "_") + ".doc"; a.click(); return; }
-      var pBtn = ev.target && ev.target.closest ? ev.target.closest(".btn-dl-arc-pdf") : null;
-      if (pBtn) { var w = window.open("", "_blank"); if (w) { w.document.write('<html><head><title>Cetak Surat Arsip</title><style>@page{margin:1.8cm 2cm;}</style></head><body>' + buildArcHtml(pBtn) + '</body></html>'); w.document.close(); setTimeout(function(){ w.focus(); w.print(); }, 350); } return; }
-      var nBtn = ev.target && ev.target.closest ? ev.target.closest(".btn-dl-ntl-arc") : null;
-      if (nBtn) { var nt = (nBtn.getAttribute("data-notes") || "").replace(/\n/g, '<br/>'); var nh = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body style="font-family:Calibri,sans-serif;">' + nt + '</body></html>'; var nb = new Blob(['\ufeff', nh], { type: "application/msword" }); var na = document.createElement("a"); na.href = URL.createObjectURL(nb); na.download = (nBtn.getAttribute("data-ref") || "Arsip_Notulensi").replace(/[^a-zA-Z0-9_-]/g, "_") + ".doc"; na.click(); return; }
-    });
-    var activeArcSrcBtn = null;
-    document.addEventListener("click", function(ev){
-      var pvS = ev.target && ev.target.closest ? ev.target.closest(".btn-pv-arc-surat") : null;
-      if (pvS) { activeArcSrcBtn = pvS; var m = document.getElementById("arc-preview-modal"), b = document.getElementById("arc-modal-body"), t = document.getElementById("arc-modal-title"), pB = document.getElementById("arc-modal-dl-pdf"); if (t) t.textContent = "Pratinjau Surat: " + (pvS.getAttribute("data-ref") || ""); if (b) b.innerHTML = buildArcHtml(pvS); if (pB) pB.style.display = "inline-block"; if (m) m.style.display = "flex"; return; }
-      var pvN = ev.target && ev.target.closest ? ev.target.closest(".btn-pv-ntl-arc") : null;
-      if (pvN) { activeArcSrcBtn = pvN; var m2 = document.getElementById("arc-preview-modal"), b2 = document.getElementById("arc-modal-body"), t2 = document.getElementById("arc-modal-title"), pB2 = document.getElementById("arc-modal-dl-pdf"); if (t2) t2.textContent = "Pratinjau Notulensi: " + (pvN.getAttribute("data-subj") || ""); if (b2) b2.innerHTML = '<div style="font-family:Calibri,sans-serif;font-size:14px;line-height:1.65;white-space:pre-line;color:#0B1220;">' + (pvN.getAttribute("data-notes") || "") + '</div>'; if (pB2) pB2.style.display = "none"; if (m2) m2.style.display = "flex"; return; }
-    });
-    var mDoc = document.getElementById("arc-modal-dl-doc"); if (mDoc) mDoc.addEventListener("click", function(){ if (!activeArcSrcBtn) return; if (activeArcSrcBtn.classList.contains("btn-pv-ntl-arc")) { var nt = (activeArcSrcBtn.getAttribute("data-notes") || "").replace(/\n/g, '<br/>'); var nh = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body style="font-family:Calibri,sans-serif;">' + nt + '</body></html>'; var nb = new Blob(['\ufeff', nh], { type: "application/msword" }); var na = document.createElement("a"); na.href = URL.createObjectURL(nb); na.download = (activeArcSrcBtn.getAttribute("data-ref") || "Arsip_Notulensi").replace(/[^a-zA-Z0-9_-]/g, "_") + ".doc"; na.click(); } else { var h = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body>' + buildArcHtml(activeArcSrcBtn) + '</body></html>'; var b = new Blob(['\ufeff', h], { type: "application/msword" }); var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = (activeArcSrcBtn.getAttribute("data-ref") || "Arsip_Surat").replace(/[^a-zA-Z0-9_-]/g, "_") + ".doc"; a.click(); } });
-    var mPdf = document.getElementById("arc-modal-dl-pdf"); if (mPdf) mPdf.addEventListener("click", function(){ if (!activeArcSrcBtn) return; var w = window.open("", "_blank"); if (w) { w.document.write('<html><head><title>Cetak Surat Arsip</title><style>@page{margin:1.8cm 2cm;}</style></head><body>' + buildArcHtml(activeArcSrcBtn) + '</body></html>'); w.document.close(); setTimeout(function(){ w.focus(); w.print(); }, 350); } });
   })();
-    document.addEventListener("click", async function(ev){
-      var ib = ev.target && ev.target.closest ? ev.target.closest(".btn-inline-ttd") : null;
-      if (!ib) return;
-      var id = ib.getAttribute("data-id") || "";
-      var role = window.prompt("Jabatan Pejabat Pengesah (Mengetahui):", "Mengetahui, Ketua Program Studi Bioteknologi");
-      if (!role) return;
-      var name = window.prompt("Nama Lengkap & Gelar Pejabat:", "");
-      if (!name) return;
-      var nip = window.prompt("NIP / NIDN Pejabat (opsional):", "") || "";
-      ib.textContent = "Membuat Link...";
-      try {
-        var res = await fetch("/api/request-approval", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ letter_id: id, role: role, name: name, nim: nip }) });
-        var js = await res.json();
-        if (js && js.url) {
-          if (navigator.clipboard) navigator.clipboard.writeText(js.url);
-          ib.textContent = "Tersalin!";
-          window.prompt("Link persetujuan siap dikirim ke pejabat (sudah disalin otomatis):", js.url);
-        } else { alert((js && js.error) || "Gagal membuat link"); ib.textContent = "Link TTD Pejabat"; }
-      } catch (e) { alert(String(e)); ib.textContent = "Link TTD Pejabat"; }
-    });
+  </script>
+  <div id="arc-preview-modal" style="display:none; position:fixed; inset:0; background:rgba(11,18,32,0.72); z-index:9999; align-items:center; justify-content:center; padding:1rem;">
+    <div style="background:#FFFFFF; border:2.5px solid #0B1220; border-radius:1rem; max-width:820px; width:100%; max-height:90vh; display:flex; flex-direction:column; overflow:hidden;">
+      <div style="padding:0.85rem 1.15rem; border-bottom:2px solid #0B1220; display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; background:#F8FAFC;">
+        <strong id="arc-modal-title" style="font-size:14px;">Pratinjau Dokumen Arsip</strong>
+        <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+          <button type="button" id="arc-modal-dl-doc" class="btn btn-primary" style="padding:0.35rem 0.75rem; font-size:12px; font-weight:800; border-radius:999px; background:#0284C7;">Unduh (.doc)</button>
+          <button type="button" id="arc-modal-dl-pdf" class="btn btn-secondary" style="padding:0.35rem 0.75rem; font-size:12px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px;">Unduh PDF</button>
+          <button type="button" onclick="document.getElementById('arc-preview-modal').style.display='none';" class="btn btn-secondary" style="padding:0.35rem 0.75rem; font-size:12px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px;">Tutup</button>
+        </div>
+      </div>
+      <div id="arc-modal-body" style="padding:1.5rem; overflow-y:auto; background:#FFFFFF;"></div>
+    </div>
+  </div>
+  <script is:inline>
+    (function(){
+      function syncSig(){ var sp=document.getElementById("srt_sig_payload"), b=document.getElementById("sig-rows-body"); if(!sp||!b)return; var arr=Array.prototype.slice.call(b.querySelectorAll("tr")).map(function(tr){ var ins=tr.querySelectorAll("input"), im=tr.querySelector("img"); return { role:ins[0]?ins[0].value:"", name:ins[1]?ins[1].value:"", nim:ins[2]?ins[2].value:"", img:(im&&im.getAttribute("src")&&im.style.display!=="none")?im.getAttribute("src"):"" }; }).filter(function(x){return x.role||x.name||x.nim||x.img;}); sp.value=arr.length?JSON.stringify(arr):""; }
+      var fm=document.getElementById("letter-editor-form"); if(fm){ fm.addEventListener("submit",syncSig); var sb=fm.querySelector("button[type=submit]"); if(sb){ sb.addEventListener("pointerdown",syncSig); sb.addEventListener("click",syncSig); } }
+      function buildArcHtml(btn){ var ref=btn.getAttribute("data-ref")||"-", subj=btn.getAttribute("data-subj")||"-", rec=btn.getAttribute("data-rec")||"-", raw=btn.getAttribute("data-notes")||""; var sep=String.fromCharCode(10)+"---SIG---"+String.fromCharCode(10); var sp=raw.split(sep), top=sp[0]||"", sj=sp[1]||""; var ls=top.split(String.fromCharCode(10)), pd="Cirebon", bd=top; if(ls[0]&&ls[0].charAt(0)==="["&&ls[0].indexOf("]")>1){ pd=ls[0].slice(1,ls[0].indexOf("]")); bd=ls.slice(1).join(String.fromCharCode(10)); } var sg=[]; try{ if(sj)sg=JSON.parse(sj); }catch(_){} if(!Array.isArray(sg))sg=[]; var okSg=sg.filter(function(x){return x&&(!x.token||x.status==="signed");}); var cells=okSg.map(function(x){ var im=x.img?'<img src=\"'+x.img+'\" style=\"height:56px;max-width:140px;object-fit:contain;display:block;margin:6px auto;\" />':'<div style=\"height:56px;\"></div>'; return '<td style=\"padding:8px;text-align:center;vertical-align:top;border:none;\"><div>'+(x.role||"")+'</div>'+im+'<div style=\"font-weight:bold;text-decoration:underline;\">'+(x.name||"")+'</div><div>'+(x.nim||"")+'</div></td>'; }).join(""); var stbl=okSg.length?'<table style=\"width:100%;border-collapse:collapse;font-size:13px;margin-top:20px;\"><tr>'+cells+'</tr></table>':""; var lI=document.getElementById("pv-logo-left"), rI=document.getElementById("pv-logo-right"); var lS=lI?lI.src:"", rS=rI?rI.src:""; return '<div style=\"font-family:Times New Roman,serif;color:#000;line-height:1.55;\"><table style=\"width:100%;border-bottom:3px double #000;margin-bottom:16px;\"><tr><td style=\"width:90px;text-align:center;border:none;\"><img src=\"'+lS+'\" width=\"80\" height=\"80\" /></td><td style=\"text-align:center;border:none;\"><div style=\"font-size:13px;font-weight:bold;\">BADAN PENGURUS HARIAN ANGKATAN 2026</div><div style=\"font-size:15px;font-weight:bold;\">PROGRAM STUDI BIOTEKNOLOGI - UIN SIBER SYEKH NURJATI CIREBON</div><div style=\"font-size:11px;font-style:italic;\">Jl. Perjuangan ByPass Sunyaragi, Kec. Kesambi, Kota Cirebon, Jawa Barat 45131</div></td><td style=\"width:90px;text-align:center;border:none;\"><img src=\"'+rS+'\" width=\"80\" height=\"80\" /></td></tr></table><table style=\"width:100%;margin-bottom:14px;font-size:13.5px;\"><tr><td style=\"border:none;\">Nomor : '+ref+'<br/>Perihal : <b>'+subj+'</b></td><td style=\"text-align:right;vertical-align:top;border:none;\">'+pd+'</td></tr></table><div style=\"margin-bottom:14px;font-size:13.5px;\">Kepada Yth.<br/><b>'+rec+'</b><br/>di Tempat</div><div style=\"font-size:13.5px;text-align:justify;white-space:pre-line;margin-bottom:28px;\">'+bd+'</div>'+stbl+'</div>'; }
+      var actBtn=null;
+      document.addEventListener("click", async function(ev){
+        var pv=ev.target&&ev.target.closest?ev.target.closest(".btn-pv-arc-surat"):null;
+        if(pv){ actBtn=pv; var m=document.getElementById("arc-preview-modal"), b=document.getElementById("arc-modal-body"), t=document.getElementById("arc-modal-title"); if(t)t.textContent="Pratinjau Surat: "+(pv.getAttribute("data-ref")||""); if(b)b.innerHTML=buildArcHtml(pv); if(m)m.style.display="flex"; return; }
+        var ib=ev.target&&ev.target.closest?ev.target.closest(".btn-inline-ttd"):null;
+        if(ib){ var id=ib.getAttribute("data-id")||""; var role=window.prompt("Jabatan Pejabat Pengesah (Mengetahui):","Mengetahui, Ketua Program Studi Bioteknologi"); if(!role)return; var name=window.prompt("Nama Lengkap & Gelar Pejabat:",""); if(!name)return; var nip=window.prompt("NIP / NIDN Pejabat (opsional):","")||""; ib.textContent="Membuat Link..."; try{ var r=await fetch("/api/request-approval",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({letter_id:id,role:role,name:name,nim:nip})}); var js=await r.json(); if(js&&js.url){ if(navigator.clipboard)navigator.clipboard.writeText(js.url); ib.textContent="Tersalin!"; window.prompt("Salin & kirimkan link persetujuan ini ke pejabat:",js.url); } else { alert((js&&js.error)||"Gagal membuat link"); ib.textContent="Link TTD Pejabat"; } }catch(e){ alert(String(e)); ib.textContent="Link TTD Pejabat"; } }
+      });
+      var mD=document.getElementById("arc-modal-dl-doc"); if(mD)mD.addEventListener("click",function(){ if(!actBtn)return; var h='<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" xmlns=\"http://www.w3.org/TR/REC-html40\"><head><meta charset=\"utf-8\"></head><body>'+buildArcHtml(actBtn)+'</body></html>'; var b=new Blob([String.fromCharCode(0xFEFF),h],{type:"application/msword"}); var a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=(actBtn.getAttribute("data-ref")||"Surat_Arsip").replace(/[^a-zA-Z0-9_-]/g,"_")+".doc"; a.click(); });
+      var mP=document.getElementById("arc-modal-dl-pdf"); if(mP)mP.addEventListener("click",function(){ if(!actBtn)return; var w=window.open("","_blank"); if(w){ w.document.write('<html><head><title>Cetak Surat</title><style>@page{margin:1.8cm 2cm;}</style></head><body>'+buildArcHtml(actBtn)+'</body></html>'); w.document.close(); setTimeout(function(){w.focus();w.print();},350); } });
+    })();
   </script>
 </BaseLayout>
