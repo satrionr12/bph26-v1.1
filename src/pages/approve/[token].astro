@@ -1,12 +1,12 @@
 ---
 import { createSupabaseServerClient } from '@lib/supabase';
 const token = String(Astro.params.token ?? '').trim();
-const supabase = createSupabaseServerClient();
+let supabase = null; try { supabase = createSupabaseServerClient(); } catch (e) { errMsg = String(e && e.message ? e.message : e); }
 let letter = null, sigBlock = null, mainBody = '', placeDate = 'Cirebon', existingSigners = [], allSigners = [];
 let statusMsg = '', errMsg = '';
-const logoProdiUrl = supabase.storage.from('Branding').getPublicUrl('logoprodi.png').data?.publicUrl ?? '';
-const logoAktUrl = supabase.storage.from('Branding').getPublicUrl('logoakt.png').data?.publicUrl ?? '';
-if (token) {
+const logoProdiUrl = supabase ? (supabase.storage.from('Branding').getPublicUrl('logoprodi.png').data?.publicUrl ?? '') : '';
+const logoAktUrl = supabase ? (supabase.storage.from('Branding').getPublicUrl('logoakt.png').data?.publicUrl ?? '') : '';
+if (token && supabase) {
   const { data } = await supabase.from('letters').select('*').ilike('body_notes', `%${token}%`).limit(1);
   if (data && data.length > 0) {
     letter = data[0];
