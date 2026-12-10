@@ -37,7 +37,7 @@ if (Astro.request.method === 'POST' && letter && sigBlock) {
     const raw = String(letter.body_notes ?? '');
     const top = raw.split(sep)[0] ?? '';
     const nextNotes = top + sep + JSON.stringify(updatedSigners);
-    const { error } = await supabase.from('letters').update({ body_notes: nextNotes, status: 'disahkan' }).eq('id', letter.id);
+    const { error } = await supabase.from('letters').update({ body_notes: nextNotes, status: 'selesai' }).eq('id', letter.id);
     if (error) { errMsg = error.message; }
     else {
       sigBlock = updatedSigners.find((x) => x && x.token === token);
