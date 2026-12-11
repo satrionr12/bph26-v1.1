@@ -120,6 +120,22 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
     .chat-bubble { align-self:flex-end; max-width:85%; background:#DCFCE7; border:1.5px solid #15803D; color:#0B1220; padding:0.5rem 0.75rem; border-radius:0.9rem 0.9rem 0.2rem 0.9rem; font-size:13px; line-height:1.45; }
     .chat-meta { display:flex; justify-content:space-between; align-items:center; gap:0.75rem; font-size:10.5px; color:#166534; font-weight:700; margin-top:0.2rem; }
     .sig-pad-canvas { border:1.5px dashed #0B1220; border-radius:0.65rem; background:#FFFFFF; touch-action:none; cursor:crosshair; width:100%; max-width:340px; height:110px; display:block; }
+    #sec-panel-surat, #sec-panel-surat .card { max-width:100%; box-sizing:border-box; }
+    #letter-editor-form input, #letter-editor-form textarea, #letter-editor-form select { width:100%; max-width:100%; box-sizing:border-box; }
+    #letter-preview-viewport { width:100%; overflow:hidden; position:relative; }
+    #letter-print-sheet { width:720px; max-width:none; transform-origin:top left; box-sizing:border-box; }
+    @media (max-width: 768px) {
+      #sec-panel-surat .card { padding:0.95rem !important; border-radius:0.95rem !important; }
+      #letter-editor-form { grid-template-columns:1fr !important; }
+      .srt-place-date-grid { grid-template-columns:1fr !important; }
+      #sig-config-table thead { display:none; }
+      #sig-config-table, #sig-config-table tbody { display:block; width:100%; }
+      #sig-config-table tr.sig-row { display:grid; grid-template-columns:1fr; gap:0.4rem; padding:0.65rem; margin-bottom:0.6rem; border:1.5px solid #CBD5E1; border-radius:0.75rem; background:#FFFFFF; }
+      #sig-config-table tr.sig-row td { display:block; width:100%; padding:0 !important; text-align:left !important; }
+      #sig-config-table tr.sig-row td:last-child { display:flex; justify-content:flex-end; margin-top:0.2rem; }
+      .sec-nav { gap:0.35rem; padding:0.4rem; }
+      .sec-nav-btn { flex:1 1 100%; padding:0.55rem 0.75rem; font-size:12.5px; }
+    }
     @media print { body * { visibility:hidden !important; } #letter-print-sheet, #letter-print-sheet * { visibility:visible !important; } #letter-print-sheet { position:fixed !important; inset:0 !important; width:100% !important; background:#FFFFFF !important; padding:1.5cm 2cm !important; border:none !important; z-index:99999 !important; } }
   </style>
   <div style="margin-bottom:1rem;">
@@ -155,7 +171,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
         <div><label for="srt_number">Nomor Surat</label><input id="srt_number" name="reference_number" type="text" placeholder="001/BPH-BIO26/XII/2026" required /></div>
         <div><label for="srt_tujuan">Tujuan</label><input id="srt_tujuan" name="subject" type="text" placeholder="Permohonan Peminjaman Ruang / Undangan Rapat" required /></div>
         <div><label for="srt_kepada">Kepada</label><input id="srt_kepada" name="recipient" type="text" placeholder="Ketua Jurusan Bioteknologi / Seluruh Anggota BPH" required /></div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.55rem;">
+        <div class="srt-place-date-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:0.55rem;">
           <div><label for="srt_tempat">Tempat</label><input id="srt_tempat" name="place" type="text" value="Cirebon" required /></div>
           <div><label for="srt_tanggal">Tanggal (Otomatis)</label><input id="srt_tanggal" name="letter_date" type="date" value={todayStr} required /></div>
         </div>
@@ -175,7 +191,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
     </div>
     <div class="card" style="margin-bottom:1.5rem; border:2px solid #0B1220; border-radius:1.15rem; background:#F8FAFC;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;"><strong style="font-size:13px; color:#0B1220;">Pratinjau Dokumen Surat Resmi (Siap Cetak PDF / Docs)</strong><span class="badge badge-cyan">A4 Format</span></div>
-      <div id="letter-print-sheet" style="background:#FFFFFF; border:1px solid #CBD5E1; padding:2rem; border-radius:0.5rem; font-family:Times New Roman, Times, serif; color:#000000; line-height:1.55;">
+      <div id="letter-preview-viewport"><div id="letter-print-sheet" style="background:#FFFFFF; border:1px solid #CBD5E1; padding:2rem; border-radius:0.5rem; font-family:Times New Roman, Times, serif; color:#000000; line-height:1.55;">
         <div style="display:flex; justify-content:center; align-items:center; gap:2.75rem; border-bottom:3px double #000000; padding-top:0.25rem; padding-bottom:0.35rem; margin-bottom:1.25rem;"><img id="pv-logo-left" src={logoProdiUrl} alt="Logo Prodi" style="width:86px; height:86px; min-width:86px; max-width:none; object-fit:contain; flex-shrink:0;" /><div style="text-align:center;"><div style="font-size:13px; font-weight:bold;">BADAN PENGURUS HARIAN ANGKATAN 2026</div><div style="font-size:15px; font-weight:bold;">PROGRAM STUDI BIOTEKNOLOGI - UIN SIBER SYEKH NURJATI CIREBON</div><div style="font-size:11px; font-style:italic;">Jl. Perjuangan By Pass Sunyaragi, Kesambi, Kota Cirebon, Jawa Barat</div></div><img id="pv-logo-right" src={logoAktUrl} alt="Logo Angkatan" style="width:86px; height:86px; min-width:86px; max-width:none; object-fit:contain; flex-shrink:0;" /></div>
         <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:1rem; font-size:13.5px;">
           <table style="border-collapse:collapse; width:auto;"><tr><td style="padding:1px 8px 1px 0; border:none;">Nomor</td><td style="padding:1px 6px; border:none;">:</td><td id="pv-nomor" style="padding:1px 0; border:none;">001/BPH-BIO26/XII/2026</td></tr><tr><td style="padding:1px 8px 1px 0; border:none;">Tujuan</td><td style="padding:1px 6px; border:none;">:</td><td id="pv-tujuan" style="padding:1px 0; border:none; font-weight:bold;">-</td></tr></table>
@@ -184,7 +200,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
         <div style="margin-bottom:1.1rem; font-size:13.5px;"><div>Kepada Yth.</div><div id="pv-kepada" style="font-weight:bold;">-</div><div>di Tempat</div></div>
         <div id="pv-isi" style="font-size:13.5px; text-align:justify; white-space:pre-line; min-height:110px; margin-bottom:2rem;">Isi surat akan tampil secara otomatis di sini...</div>
         <table id="pv-sig-table" style="width:100%; border-collapse:collapse; text-align:center; font-size:13px; margin-top:1.5rem;"><tr id="pv-sig-row"></tr></table>
-      </div>
+      </div></div>
     </div>
     <div class="card" style="border:2px solid #0B1220; border-radius:1.15rem;">
       <h2 style="margin:0 0 0.75rem; font-size:1.1rem; font-weight:900;">Arsip Surat Menyurat ({suratList.length})</h2>
@@ -463,4 +479,5 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
       }
     });
   </script>
+<script>(function(){function fitLetterPreview(){var vp=document.getElementById("letter-preview-viewport"),sh=document.getElementById("letter-print-sheet");if(!vp||!sh)return;var vw=vp.clientWidth;if(!vw)return;if(vw<720){var sc=vw/720;sh.style.transform="scale("+sc+")";vp.style.height=Math.ceil(sh.offsetHeight*sc)+"px";}else{sh.style.transform="none";sh.style.width="100%";vp.style.height="auto";}}window.addEventListener("resize",fitLetterPreview);document.addEventListener("click",function(){setTimeout(fitLetterPreview,40);});document.addEventListener("input",function(){setTimeout(fitLetterPreview,40);});setTimeout(fitLetterPreview,60);setTimeout(fitLetterPreview,350);})();</script>
 </BaseLayout>
