@@ -38,7 +38,7 @@ let gateDb: any = supabase;
 try { gateDb = createSupabaseAdminClient(); } catch {}
 
 const activeWeek = Number(Astro.url.searchParams.get('week') || '1');
-const targetWeeks = Math.min(16, Math.max(1, Number(Astro.url.searchParams.get("target_weeks") || "16")));
+const targetWeeksParam = Astro.url.searchParams.get("target_weeks");
 
 try {
   const { data: misRutin } = await gateDb.from("kas_transactions").select("id,amount,category,description,week_number").eq("tx_type", "income").ilike("category", "%Kas Rutin%").gt("amount", 5000).order("created_at", { ascending: false }).limit(10);
@@ -50,13 +50,26 @@ try {
     }
   }
 } catch {}
-const [rCtrl, rReqs, rLogs1, rLogs2] = await Promise.all([
+const cfgRowId = activeClassScope === "B" ? "CFG_B" : "CFG_A";
+const [rCtrl, rReqs, rLogs1, rLogs2, rCfg] = await Promise.all([
   gateDb.from("kas_access_control").select("*").eq("id", "GLOBAL").maybeSingle(),
   gateDb.from("kas_access_requests").select("*").order("created_at", { ascending: false }).limit(20),
   gateDb.from("kas_external_logs").select("*").order("created_at", { ascending: false }).limit(50),
-  supabase.from("kas_external_logs").select("*").order("created_at", { ascending: false }).limit(50)
+  supabase.from("kas_external_logs").select("*").order("created_at", { ascending: false }).limit(50),
+  gateDb.from("kas_access_control").select("*").eq("id", cfgRowId).maybeSingle()
 ]);
 const accCtrl = rCtrl.data;
+let savedCfg: any = {}; try { savedCfg = JSON.parse(String(rCfg?.data?.granted_by || "{}")); } catch {}
+const isMonthlyCycle = savedCfg.cycle ? savedCfg.cycle === "monthly" : (activeClassScope === "B");
+const defaultRutinAmt = Math.max(500, Number(savedCfg.default_amount || 5000));
+const defaultTargetCycles = Math.min(16, Math.max(1, Number(savedCfg.target_cycles || (isMonthlyCycle ? 6 : 16))));
+const cycleUnitCap = isMonthlyCycle ? "Bulan" : "Minggu";
+const cycleUnitLow = isMonthlyCycle ? "bulan" : "minggu";
+const cycleAdjLow = isMonthlyCycle ? "bulanan" : "mingguan";
+const cycleShort = isMonthlyCycle ? "bln" : "mgg";
+const missedLabelCap = isMonthlyCycle ? "Siklus Terlewat" : "Minggu Terlewat";
+const missedLabelLow = isMonthlyCycle ? "siklus terlewat" : "minggu terlewat";
+const targetWeeks = targetWeeksParam ? Math.min(16, Math.max(1, Number(targetWeeksParam))) : defaultTargetCycles;
 const accReqs = rReqs.data;
 const rawExtLogs = (rLogs1.data && rLogs1.data.length > 0) ? rLogs1.data : (rLogs2.data ?? []);
 const extLogs = rawExtLogs.filter((lg: any) => {
@@ -89,6 +102,16 @@ if (Astro.request.method === "POST") {
       return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}&key_ok=1`);
     }
     return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}&key_err=1`);
+  }
+  if (gateAct === "save_kas_default_cfg" && canManageKas) {
+    const cScope = String(peekForm.get("cfg_scope") || activeClassScope || "B").toUpperCase() === "B" ? "CFG_B" : "CFG_A";
+    const cCycle = String(peekForm.get("cycle_mode") || "weekly") === "monthly" ? "monthly" : "weekly";
+    const cAmt = Math.max(500, Number(peekForm.get("default_amount") || 5000));
+    const cTgt = Math.min(16, Math.max(1, Number(peekForm.get("target_cycles") || (cCycle === "monthly" ? 6 : 16))));
+    const payloadStr = JSON.stringify({ cycle: cCycle, default_amount: cAmt, target_cycles: cTgt });
+    const { error: cfgErr } = await gateDb.from("kas_access_control").upsert({ id: cScope, fast_track: false, granted_by: payloadStr, updated_at: new Date().toISOString() }, { onConflict: "id" });
+    if (cfgErr) return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}&view=pengaturan&cfg_err=${encodeURIComponent(cfgErr.message)}`);
+    return Astro.redirect(`/kas?week=${activeWeek}&kelas=${activeClassScope}&view=pengaturan&cfg_saved=1`);
   }
   if (gateAct === "toggle_fast_track" && isTreasurer) {
     const nextFt = peekForm.get("fast_track_on") === "1";
@@ -169,7 +192,7 @@ if (Astro.request.method === 'POST' && canManageKas) {
     const today = new Date().toISOString().slice(0, 10);
 
     const toggleOn = form.get("is_kas_rutin") === "on";
-    const isOverDefault = amount > 5000;
+    const isOverDefault = amount > defaultRutinAmt;
     const isKasRutin = toggleOn && !isOverDefault;
     const incomeType = isKasRutin
       ? (rawIncomeType && rawIncomeType !== "Kas Non-Rutin" ? rawIncomeType : "Kas Rutin")
@@ -191,7 +214,7 @@ if (Astro.request.method === 'POST' && canManageKas) {
       }
 
       const categoryLabel = isKasRutin && weekNumber
-        ? `${incomeType} (Minggu ke-${weekNumber})`
+        ? `${incomeType} (${cycleUnitCap} ke-${weekNumber})`
         : incomeType;
 
       await supabase.from("kas_transactions").insert({
@@ -256,7 +279,7 @@ if (Astro.request.method === 'POST' && canManageKas) {
         {
           student_id: studentId,
           week_number: weekNumber,
-          amount: 5000,
+          amount: defaultRutinAmt,
           is_paid: nextPaid,
           paid_at: new Date().toISOString(),
           recorded_by: profile.id
@@ -365,7 +388,7 @@ const semesterWeeks = Array.from({ length: targetWeeks }, (_, i) => i + 1);
 const studentAuditList = students.map((st: any) => {
   const paidSet = new Set((weeklyRows ?? []).filter((w: any) => String(w.student_id) === String(st.id) && w.is_paid).map((w: any) => Number(w.week_number)));
   const unpaid = semesterWeeks.filter((w) => !paidSet.has(w));
-  return { id: st.id, row_no: st.row_no, nim: st.nim, full_name: st.full_name, class_name: st.class_name, paidCount: targetWeeks - unpaid.length, unpaid, arrearsAmount: unpaid.length * 5000 };
+  return { id: st.id, row_no: st.row_no, nim: st.nim, full_name: st.full_name, class_name: st.class_name, paidCount: targetWeeks - unpaid.length, unpaid, arrearsAmount: unpaid.length * defaultRutinAmt };
 });
 const totalTargetWeeks = students.length * targetWeeks;
 const totalPaidWeeks = studentAuditList.reduce((acc: number, x: any) => acc + x.paidCount, 0);
@@ -373,7 +396,7 @@ const compliancePct = totalTargetWeeks > 0 ? Math.round((totalPaidWeeks / totalT
 const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length > 0);
 ---
 
-<BaseLayout title="Kas Kelas & Transparansi Keuangan" profile={profile}>
+<BaseLayout title="Kas Kelas & Transparansi Keuangan" profile={profile}><script is:inline define:vars={{ isMonthlyCycle, defaultRutinAmt }}>document.documentElement.dataset.kasMonthly = isMonthlyCycle ? "1" : "0"; document.documentElement.dataset.kasDefAmt = String(defaultRutinAmt);</script>
   <div style="max-width:74rem;margin:0 auto 1.25rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;padding:1rem 1.25rem;background:#FFFFFF;border:2px solid #0B1220;border-radius:1.25rem;box-shadow:0 4px 0 #0B1220;">
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
       <div style="display:inline-flex;align-items:flex-start;gap:.45rem;flex-wrap:wrap;">
@@ -426,6 +449,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
     <button type="button" class="kas-tab-btn" data-view="input" style="padding:.45rem .95rem;font-size:12.5px;font-weight:900;border:1.5px solid #0B1220;border-radius:.75rem;background:#0B1220;color:#FFFFFF;cursor:pointer;">Input &amp; Buku Kas</button>
     <button type="button" class="kas-tab-btn" data-view="checklist" style="padding:.45rem .95rem;font-size:12.5px;font-weight:800;border:1.5px solid #0B1220;border-radius:.75rem;background:#FFFFFF;color:#0B1220;cursor:pointer;">Checklist</button>
     <button type="button" class="kas-tab-btn" data-view="recap" style="padding:.45rem .95rem;font-size:12.5px;font-weight:800;border:1.5px solid #0B1220;border-radius:.75rem;background:#FFFFFF;color:#0B1220;cursor:pointer;">Recap &amp; Closebook</button>
+    <button type="button" class="kas-tab-btn" data-view="pengaturan" style="padding:.45rem .95rem;font-size:12.5px;font-weight:800;border:1.5px solid #0B1220;border-radius:.75rem;background:#FFFFFF;color:#0B1220;cursor:pointer;">Pengaturan</button>
     <button type="button" class="kas-tab-btn" data-view="akses" style="display:inline-flex;align-items:center;gap:.4rem;padding:.45rem .95rem;font-size:12.5px;font-weight:800;border:1.5px solid #0B1220;border-radius:.75rem;background:#FFFFFF;color:#0B1220;cursor:pointer;">Izin Akses{isTreasurer && ((accReqs ?? []).filter((r:any)=>r.status==="pending").length > 0) && (<span style="padding:.08rem .45rem;font-size:10.5px;font-weight:900;border-radius:999px;background:#FFE4E6;color:#9F1239;border:1px solid #BE123C;">{(accReqs ?? []).filter((r:any)=>r.status==="pending").length}</span>)}</button>
   </nav>
 
@@ -589,6 +613,45 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
     </div>
   )}
   {canManageKas && (
+    <div data-kas-section="pengaturan" class="card" style="display:none;margin-bottom:1.5rem;border:2px solid #0B1220;border-radius:1.15rem;padding:1.25rem;background:#FFFFFF;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.85rem;padding-bottom:.65rem;border-bottom:1.5px solid #E2E8F0;">
+        <div>
+          <h2 style="margin:0;font-size:1.12rem;font-weight:900;color:#0B1220;">Pengaturan Default Kas Rutin ({activeClassScope === "ALL" ? "Semua Kelas" : `Kelas ${activeClassScope}`})</h2>
+          <small style="color:#475569;">Atur siklus penagihan kas rutin, nominal default per siklus, dan target siklus semester yang berlaku untuk workspace kelas ini.</small>
+        </div>
+        <span style="padding:.22rem .65rem;font-size:11px;font-weight:800;border-radius:999px;background:#DBEAFE;color:#1E40AF;border:1.5px solid #0B1220;">Siklus Aktif: {isMonthlyCycle ? "Bulanan (1 Bulan Sekali)" : "Mingguan (1 Minggu Sekali)"}</span>
+      </div>
+      {Astro.url.searchParams.get("cfg_saved") === "1" && (
+        <div style="margin-bottom:.85rem;padding:.65rem .9rem;border:1.5px solid #15803D;border-radius:.75rem;background:#DCFCE7;color:#14532D;font-size:12.5px;font-weight:800;">✔ Pengaturan default kas rutin berhasil disimpan ke database dan diterapkan ke seluruh workspace!</div>
+      )}
+      {Astro.url.searchParams.get("cfg_err") && (
+        <div style="margin-bottom:.85rem;padding:.65rem .9rem;border:1.5px solid #BE123C;border-radius:.75rem;background:#FFF1F2;color:#9F1239;font-size:12.5px;font-weight:800;">Gagal menyimpan pengaturan: {Astro.url.searchParams.get("cfg_err")}</div>
+      )}
+      <form method="POST" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.85rem;align-items:end;">
+        <input type="hidden" name="action" value="save_kas_default_cfg" />
+        <input type="hidden" name="cfg_scope" value={activeClassScope === "B" ? "B" : "A"} />
+        <div>
+          <label style="display:block;font-size:12px;font-weight:800;margin-bottom:.3rem;">Siklus Kas Rutin</label>
+          <select name="cycle_mode" style="width:100%;padding:.48rem .65rem;border:1.5px solid #0B1220;border-radius:.65rem;font-size:13px;font-weight:700;background:#F8FAFC;">
+            <option value="weekly" selected={!isMonthlyCycle}>Mingguan (1 Minggu Sekali)</option>
+            <option value="monthly" selected={isMonthlyCycle}>Bulanan (1 Bulan Sekali)</option>
+          </select>
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;font-weight:800;margin-bottom:.3rem;">Nominal Default Kas Rutin (Rp)</label>
+          <input type="number" name="default_amount" min="500" step="500" value={defaultRutinAmt} required style="width:100%;padding:.48rem .65rem;border:1.5px solid #0B1220;border-radius:.65rem;font-size:13px;font-weight:700;" />
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;font-weight:800;margin-bottom:.3rem;">Target Jumlah {cycleUnitCap} / Semester</label>
+          <input type="number" name="target_cycles" min="1" max="16" value={defaultTargetCycles} required style="width:100%;padding:.48rem .65rem;border:1.5px solid #0B1220;border-radius:.65rem;font-size:13px;font-weight:700;" />
+        </div>
+        <div>
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:.52rem 1rem;font-size:13px;font-weight:900;border-radius:999px;">Simpan Pengaturan Default</button>
+        </div>
+      </form>
+    </div>
+  )}
+  {canManageKas && (
     <div data-kas-section="input" class="grid grid-2" style="margin-bottom:1.5rem;">
       <!-- Form Kas Masuk (Input Text Bebas + Auto-Lookup 2 Digit NIM Belakang) -->
       <div class="card">
@@ -599,8 +662,8 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
 
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.75rem 0.9rem;border-radius:0.85rem;background:#F0FDF4;border:1.5px solid #15803D;">
             <div>
-              <div style="font-weight:800;font-size:13px;color:#14532D;">Mode Kas Rutin Mingguan</div>
-              <small id="rutin_mode_desc" style="color:#166534;font-size:11.5px;">mode kas rutin aktif, input data pada form ini akan terindeks sistem sebagai siklus kas mingguan semester berjalan.</small>
+              <div style="font-weight:800;font-size:13px;color:#14532D;">Mode Kas Rutin {isMonthlyCycle ? "Bulanan" : "Mingguan"}</div>
+              <small id="rutin_mode_desc" style="color:#166534;font-size:11.5px;">mode kas rutin aktif, input data pada form ini akan terindeks sistem sebagai siklus kas {cycleAdjLow} semester berjalan.</small>
             </div>
             <label style="position:relative;display:inline-flex;align-items:center;cursor:pointer;margin:0;">
               <input id="is_kas_rutin_toggle" name="is_kas_rutin" type="checkbox" checked style="sr-only;position:absolute;opacity:0;width:0;height:0;" />
@@ -656,12 +719,12 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
             </div>
             <div id="week_number_box" style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
               <div>
-                <label for="week_number">Mulai Minggu</label>
+                <label for="week_number">Mulai {cycleUnitCap}</label>
                 <input id="week_number" name="week_number" type="number" value={activeWeek} min="1" max="32" />
               </div>
               <div>
                 <label for="weeks_count">Jml Siklus</label>
-                <span id="wbadge" class="badge badge-cyan">1 Minggu</span><input id="weeks_count" name="weeks_count" type="range" min="1" max="16" value="1" />
+                <span id="wbadge" class="badge badge-cyan">1 {cycleUnitCap}</span><input id="weeks_count" name="weeks_count" type="range" min="1" max="16" value="1" />
               </div>
             </div>
           </div>
@@ -676,7 +739,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
             />
           </div>
 
-          <small style="color:var(--muted);">Jika tipe diisi "Kas Rutin", centang hijau mingguan mahasiswa otomatis terbarui.</small>
+          <small style="color:var(--muted);">Jika tipe diisi "Kas Rutin", centang hijau {cycleAdjLow} mahasiswa otomatis terbarui.</small>
           <button type="submit" class="btn btn-primary">Simpan Kas Masuk</button>
         </form>
       </div>
@@ -739,8 +802,8 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
   <div data-kas-section="checklist" class="card" style="margin-bottom:1.5rem;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.65rem; margin-bottom:0.85rem;">
       <div>
-        <h2 style="margin:0; font-size:1.15rem;">Checklist Pembayaran Kas Minggu Ke-{activeWeek}</h2>
-        <small style="color:var(--muted);">Centang Hijau = Sudah Bayar • Silang Merah = Belum Bayar • Total minggu terlewat dihitung hingga Minggu ke-{maxRecordedWeek}.</small>
+        <h2 style="margin:0; font-size:1.15rem;">Checklist Pembayaran Kas {cycleUnitCap} Ke-{activeWeek}</h2>
+        <small style="color:var(--muted);">Centang Hijau = Sudah Bayar • Silang Merah = Belum Bayar • Total {missedLabelLow} dihitung hingga {cycleUnitCap} ke-{maxRecordedWeek}.</small>
       </div>
       <div style="display:flex; align-items:center; gap:0.45rem;">
         <div style="position:relative;">
@@ -751,10 +814,10 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
         {canManageKas && (
           <button type="button" id="open-chk-bulk-modal" class="btn btn-primary" style="padding:.34rem .78rem;font-size:12px;font-weight:800;border-radius:999px;cursor:pointer;">Mode Edit Ceklis</button>
         )}
-        <label for="week_pick" style="margin:0;">Lihat Minggu:</label>
+        <label for="week_pick" style="margin:0;">Lihat {cycleUnitCap}:</label>
         <select id="week_pick" style="width:auto;" onchange={`window.location.href='/kas?week=' + this.value + '&kelas=${activeClassScope}'`}>
           {Array.from({ length: 16 }, (_, i) => i + 1).map((w) => (
-            <option value={w} selected={w === activeWeek}>Minggu {w}</option>
+            <option value={w} selected={w === activeWeek}>{cycleUnitCap} {w}</option>
           ))}
         </select>
       </div>
@@ -766,8 +829,8 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
             <th>No</th>
             <th>Nama Mahasiswa</th>
             <th>NIM</th>
-            <th>Status Minggu {activeWeek}</th>
-            <th>Minggu Terlewat</th>
+            <th>Status {cycleUnitCap} {activeWeek}</th>
+            <th>{missedLabelCap}</th>
             {canManageKas && <th>Ubah Centang</th>}
           </tr>
         </thead>
@@ -797,7 +860,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
                 </td>
                 <td>
                   <strong style={`color:${missedCount > 0 ? '#dc2626' : '#059669'};`}>
-                    {missedCount} Minggu Terlewat
+                    {missedCount} {missedLabelCap}
                   </strong>
                 </td>
                 {canManageKas && (
@@ -884,7 +947,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
     if (savedCycle && cfgCycleSelect) cfgCycleSelect.value = savedCycle;
     function recalcKasAmount() {
       if (!rutinToggle?.checked) return;
-      const base = Math.max(500, Number(cfgAmtInput?.value || 5000));
+      const base = Math.max(500, Number(cfgAmtInput?.value || {defaultRutinAmt}));
       const cnt = Math.max(1, Math.min(32, Number(weeksCountInput?.value || 1)));
       if (amountInput) amountInput.value = String(base * cnt);
     }
@@ -902,7 +965,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
       if (rutinDesc) {
         rutinDesc.textContent = isOn
           ? "mode kas rutin aktif, input data pada form ini akan terindeks sistem sebagai siklus kas mingguan semester berjalan."
-          : "Aktifkan mode kas rutin bila tipe kas masuk adalah kas mingguan kelas";
+          : (document.documentElement.dataset.kasMonthly === "1" ? "Aktifkan mode kas rutin bila tipe kas masuk adalah kas bulanan kelas" : "Aktifkan mode kas rutin bila tipe kas masuk adalah kas mingguan kelas");
       }
       if (incomeTypeWrap) incomeTypeWrap.style.display = isOn ? "none" : "block";
       if (incDescWrap) incDescWrap.style.display = isOn ? "none" : "block";
@@ -923,7 +986,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
     const cfgAmtElCheck = document.getElementById("cfg_default_amt");
     amtElCheck?.addEventListener("input", () => {
       if (!rutinToggle?.checked) return;
-      const defBase = Math.max(500, Number(cfgAmtElCheck?.value || 5000));
+      const defBase = Math.max(500, Number(cfgAmtElCheck?.value || {defaultRutinAmt}));
       const wkCnt = Math.max(1, Number(weeksCountInput?.value || 1));
       const curVal = Number(String(amtElCheck.value || "").replace(/[^0-9]/g, ""));
       if (curVal > defBase) {
@@ -948,7 +1011,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
       }
     });
 
-    const sdrop=document.getElementById("sdrop");function pickStudent(m){if(hiddenId)hiddenId.value=m.id;if(preview){preview.textContent="✔ "+m.full_name+" ("+m.nim+")";preview.style.background="#DCFCE7";preview.style.borderColor="#15803D";preview.style.color="#14532D";}if(sdrop)sdrop.style.display="none";}nimInput?.addEventListener("input",()=>{const raw=nimInput.value,tr=raw.trim(),isNum=tr.length>0&&[...tr].every(c=>c>="0"&&c<="9");if(isNum){if(sdrop)sdrop.style.display="none";const val=tr.slice(0,2);nimInput.value=val;if(val.length<2){if(hiddenId)hiddenId.value="";if(preview){preview.textContent=val.length===1?"Ketik 1 digit NIM lagi ("+val+"_)...":"Wajib ketik 2 digit NIM belakang atau nama mahasiswa";preview.style.background="#F8FAFC";preview.style.borderColor="#CBD5E1";preview.style.color="#475569";}return;}const match=(classRoster||[]).find(st=>String(st.nim||"").trim().slice(-2)===val);if(match){pickStudent(match);}else{if(hiddenId)hiddenId.value="";if(preview){preview.textContent="✖ NIM berakhiran "+val+" tidak ditemukan di kelas ini";preview.style.background="#FEE2E2";preview.style.borderColor="#991B1B";preview.style.color="#991B1B";}}return;}const q=tr.toLowerCase();if(hiddenId)hiddenId.value="";if(!q){if(sdrop)sdrop.style.display="none";if(preview){preview.textContent="Nama mahasiswa akan tertampil di sini";preview.style.background="#F8FAFC";preview.style.borderColor="#CBD5E1";preview.style.color="#475569";}return;}const hits=(classRoster||[]).filter(st=>String(st.full_name||"").toLowerCase().includes(q)).slice(0,6);if(sdrop){sdrop.innerHTML="";hits.forEach(st=>{const b=document.createElement("button");b.type="button";b.style.cssText="display:block;width:100%;text-align:left;padding:.45rem .7rem;border:0;border-bottom:1px solid #E2E8F0;background:#fff;cursor:pointer;font-size:12.5px";b.textContent=st.full_name+" ("+st.nim+")";b.onclick=()=>{nimInput.value=st.full_name;pickStudent(st);};sdrop.appendChild(b);});sdrop.style.display=hits.length?"block":"none";}if(preview){preview.textContent=hits.length?"Pilih nama mahasiswa dari daftar di bawah...":"✖ Nama "+tr+" tidak ditemukan di kelas ini";preview.style.background=hits.length?"#FEF9C3":"#FEE2E2";preview.style.borderColor=hits.length?"#CA8A04":"#991B1B";preview.style.color=hits.length?"#854D0E":"#991B1B";}});const bm=document.getElementById("bph-m");if(bm&&location.search.includes("welcome_bph=1"))bm.style.display="flex";document.getElementById("bph-ok")?.addEventListener("click",()=>bm.style.display="none");const ni=document.getElementById("sname"),nd=document.getElementById("sdrop");ni?.addEventListener("input",()=>{const q=ni.value.toLowerCase().trim();nd.innerHTML="";if(!q){nd.style.display="none";return;}const m=(classRoster||[]).filter(x=>x.full_name.toLowerCase().includes(q)).slice(0,6);m.forEach(st=>{const b=document.createElement("button");b.type="button";b.style.cssText="display:block;width:100%;text-align:left;padding:6px;border:0;border-bottom:1px solid #eee;background:#fff";b.textContent=st.full_name+" ("+st.nim+")";b.onclick=()=>{hiddenId.value=st.id;nimInput.value=String(st.nim).slice(-2);ni.value=st.full_name;preview.textContent="OK: "+st.full_name;nd.style.display="none";};nd.appendChild(b);});nd.style.display=m.length?"block":"none";});const wb=document.getElementById("wbadge");const sy=()=>{if(wb)wb.textContent=(weeksCountInput?.value||1)+" Minggu";};weeksCountInput?.addEventListener("input",sy);function initKasBatchUI(){const tbl=document.querySelector(".kas-table-scroll table");if(!tbl||document.getElementById("bk-btn"))return;const fsAll=[...tbl.querySelectorAll("form")].filter(f=>f.querySelector("input[name=action][value=toggle_status]"));if(!fsAll.length)return;const aw=Number(fsAll[0].querySelector("input[name=week_number]")?.value||1),mw=Math.max(aw,16);const top=document.createElement("div");top.style.cssText="margin-bottom:.75rem;display:flex;justify-content:flex-end";const btn=document.createElement("button");btn.type="button";btn.id="bk-btn";btn.className="btn btn-secondary";btn.textContent="Mode Edit Ceklis Mingguan";top.appendChild(btn);tbl.closest(".kas-table-scroll").before(top);const bar=document.createElement("div");bar.style.cssText="display:none;margin-bottom:.85rem;padding:.8rem;border:1.5px solid #0B1220;border-radius:.85rem;background:#F8FAFC;gap:.6rem;flex-wrap:wrap;align-items:center";const bAll=document.createElement("button");bAll.type="button";bAll.className="btn btn-secondary";bAll.textContent="Pilih Semua";const inQ=document.createElement("input");inQ.type="number";inQ.min="1";inQ.max="16";inQ.value="1";inQ.style.cssText="width:65px;padding:.3rem";const bGr=document.createElement("button");bGr.type="button";bGr.className="btn btn-primary";bGr.textContent="Tandai Hijau (Jumlah Minggu)";const fSv=document.createElement("form");fSv.method="POST";fSv.style.margin="0";const i1=document.createElement("input");i1.type="hidden";i1.name="action";i1.value="batch_kas_update";const i2=document.createElement("input");i2.type="hidden";i2.name="redirect_week";i2.value=String(aw);const i3=document.createElement("input");i3.type="hidden";i3.name="updates_json";i3.value="[]";const bSub=document.createElement("button");bSub.type="submit";bSub.className="btn btn-primary";bSub.textContent="Simpan Ceklis";fSv.append(i1,i2,i3,bSub);bar.append(bAll,inQ,bGr,fSv);top.after(bar);const hTr=tbl.querySelector("thead tr"),mTh=document.createElement("th");mTh.className="bk-c";mTh.style.display="none";const mCb=document.createElement("input");mCb.type="checkbox";mTh.appendChild(mCb);hTr.prepend(mTh);const mp=new Map();const setC=(el,p)=>{const sid=el.dataset.sid,wk=Number(el.dataset.wk),og=el.dataset.og==="1";el.dataset.p=p?"1":"0";el.textContent=p?"V":"X";el.style.background=p?"#4ADE80":"#FCA5A5";const k=sid+":"+wk;if(p===og)mp.delete(k);else mp.set(k,{student_id:sid,week_number:wk,is_paid:p});i3.value=JSON.stringify([...mp.values()]);};tbl.querySelectorAll("tbody tr").forEach(tr=>{const f=tr.querySelector("form");if(!f)return;const sid=f.querySelector("input[name=student_id]")?.value||"",ip=f.querySelector("input[name=next_paid]")?.value==="false";const td=document.createElement("td");td.className="bk-c";td.style.display="none";const cb=document.createElement("input");cb.type="checkbox";cb.className="bk-r";cb.dataset.sid=sid;td.appendChild(cb);tr.prepend(td);const aTd=f.parentElement;f.classList.add("bk-of");const wDiv=document.createElement("div");wDiv.className="bk-w";wDiv.style.cssText="display:none;flex-wrap:wrap;gap:3px";for(let w=1;w<=mw;w++){const p=w===aw?ip:false,b=document.createElement("button");b.type="button";b.className="bk-b";b.dataset.sid=sid;b.dataset.wk=String(w);b.dataset.og=p?"1":"0";b.dataset.p=p?"1":"0";b.textContent=p?"V":"X";b.style.cssText="width:24px;height:24px;border:1px solid #0B1220;border-radius:5px;font-weight:800;font-size:10px;background:"+(p?"#4ADE80":"#FCA5A5");b.onclick=()=>setC(b,b.dataset.p!=="1");wDiv.appendChild(b);}aTd.appendChild(wDiv);});let on=false;btn.onclick=()=>{on=!on;btn.textContent=on?"Tutup Edit Ceklis":"Mode Edit Ceklis Mingguan";bar.style.display=on?"flex":"none";document.querySelectorAll(".bk-c").forEach(e=>e.style.display=on?"table-cell":"none");document.querySelectorAll(".bk-of").forEach(e=>e.style.display=on?"none":"block");document.querySelectorAll(".bk-w").forEach(e=>e.style.display=on?"flex":"none");};mCb.onchange=()=>document.querySelectorAll(".bk-r").forEach(x=>x.checked=mCb.checked);bAll.onclick=()=>{const a=[...document.querySelectorAll(".bk-r")],st=a.every(x=>x.checked);a.forEach(x=>x.checked=!st);};bGr.onclick=()=>{const ids=[...document.querySelectorAll(".bk-r:checked")].map(x=>x.dataset.sid),q=Math.max(1,Number(inQ.value||1));if(!ids.length)return alert("Pilih mahasiswa dulu");ids.forEach(sid=>{for(let o=0;o<q;o++){const b=[...document.querySelectorAll(".bk-b")].find(el=>el.dataset.sid===sid&&el.dataset.wk===String(aw+o));if(b)setC(b,true);}});};}initKasBatchUI();function initKasTrashUI(){if(document.getElementById("dr-open-btn"))return;const NL=String.fromCharCode(10),rawJson=document.getElementById("tx-sync-data")?.textContent||"{}";let payload={active:[],deleted:[]};try{payload=JSON.parse(rawJson);}catch(_){}const tbl=[...document.querySelectorAll("table")].find(t=>{const h=(t.querySelector("thead")?.innerText||"").toLowerCase();return h.includes("tanggal")&&h.includes("nominal");});if(!tbl)return;const drBtn=document.createElement("button");drBtn.type="button";drBtn.id="dr-open-btn";drBtn.className="btn btn-secondary";drBtn.textContent="Deleted Report ("+payload.deleted.length+")";drBtn.style.cssText="padding:.38rem .85rem;font-size:12px;font-weight:800;border:1.5px solid #0B1220;border-radius:999px;margin-left:.45rem;background:#FFF1F2;color:#9F1239";const csvBtn=[...document.querySelectorAll("a,button")].find(el=>/.csv|sheets|download/i.test((el.textContent||"")+(el.getAttribute("href")||"")));if(csvBtn)csvBtn.insertAdjacentElement("afterend",drBtn);const modal=document.createElement("div");modal.id="dr-modal";modal.style.cssText="display:none;position:fixed;inset:0;z-index:9998;background:rgba(11,18,32,.55);align-items:center;justify-content:center;padding:1rem";const box=document.createElement("div");box.style.cssText="max-width:620px;width:100%;max-height:82vh;overflow:auto;background:#fff;border:2px solid #0B1220;border-radius:1rem;padding:1.15rem";const hd=document.createElement("div");hd.style.cssText="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem";const tt=document.createElement("strong");tt.textContent="Deleted Report. Tersimpan di Database (Otomatis Hapus Permanen 7 Hari)";const xb=document.createElement("button");xb.type="button";xb.className="btn btn-secondary";xb.textContent="Tutup";xb.style.cssText="padding:.25rem .65rem;font-size:12px";hd.append(tt,xb);const list=document.createElement("div");box.append(hd,list);modal.append(box);document.body.appendChild(modal);function postAction(act,txId){const f=document.createElement("form");f.method="POST";f.style.display="none";const a=document.createElement("input");a.name="action";a.value=act;const i=document.createElement("input");i.name="tx_id";i.value=txId;f.append(a,i);document.body.appendChild(f);f.submit();}const trs=[...tbl.querySelectorAll("tbody tr")];trs.forEach((tr,idx)=>{const tx=payload.active[idx];const td=tr.querySelector("td");if(!tx||!td||td.querySelector(".dr-ico"))return;td.style.whiteSpace="nowrap";const b=document.createElement("button");b.type="button";b.className="dr-ico";b.title="Pindahkan ke Deleted Report";b.innerHTML="<svg width=14 height=14 viewBox=\"0 0 24 24\" fill=none stroke=currentColor stroke-width=2.2><polyline points=\"3 6 5 6 21 6\"></polyline><path d=\"M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6\"></path><path d=\"M10 11v6\"></path><path d=\"M14 11v6\"></path></svg>";b.style.cssText="display:inline-flex;align-items:center;vertical-align:middle;margin-right:.45rem;padding:.22rem;border:1.5px solid #BE123C;border-radius:.4rem;background:#FFF1F2;color:#BE123C;cursor:pointer";b.onclick=()=>{const msg="Verifikasi Hapus:"+NL+"Data ini akan dipindahkan ke Deleted Report (Sampah) dan akan dihapus PERMANEN dari database Supabase secara otomatis dalam 7 hari."+NL+NL+"Lanjutkan memindahkan ke sampah?";if(confirm(msg))postAction("soft_delete_tx",tx.id);};td.prepend(b);});if(!payload.deleted.length){const p=document.createElement("p");p.textContent="Belum ada data di Deleted Report.";p.style.cssText="font-size:13px;color:#64748B;margin:0";list.append(p);}else{payload.deleted.forEach(it=>{const d=document.createElement("div");d.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.65rem;border:1.5px solid #CBD5E1;border-radius:.75rem;margin-bottom:.5rem;background:#F8FAFC;font-size:12px;font-weight:700";const left=document.createElement("div");const leftDays=Math.max(0,Math.ceil((604800000-(Date.now()-new Date(it.deleted_at).getTime()))/86400000));left.innerHTML="<div>"+it.label+"</div><small style=color:#64748B;font-weight:600>Sisa waktu sebelum dihapus permanen di database: "+leftDays+" hari</small>";const btns=document.createElement("div");btns.style.cssText="display:flex;gap:.35rem;flex-shrink:0";const rb=document.createElement("button");rb.type="button";rb.className="btn btn-primary";rb.textContent="Pulihkan";rb.style.cssText="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #0B1220;border-radius:999px";rb.onclick=()=>postAction("restore_tx",it.id);const pb=document.createElement("button");pb.type="button";pb.className="btn btn-secondary";pb.textContent="Hapus Permanen";pb.style.cssText="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #BE123C;color:#BE123C;border-radius:999px";pb.onclick=()=>{if(confirm("Hapus permanen data ini dari database Supabase sekarang?"))postAction("purge_tx",it.id);};btns.append(rb,pb);d.append(left,btns);list.append(d);});}drBtn.onclick=()=>modal.style.display="flex";xb.onclick=()=>modal.style.display="none";modal.onclick=e=>{if(e.target===modal)modal.style.display="none";};}initKasTrashUI();
+    const sdrop=document.getElementById("sdrop");function pickStudent(m){if(hiddenId)hiddenId.value=m.id;if(preview){preview.textContent="✔ "+m.full_name+" ("+m.nim+")";preview.style.background="#DCFCE7";preview.style.borderColor="#15803D";preview.style.color="#14532D";}if(sdrop)sdrop.style.display="none";}nimInput?.addEventListener("input",()=>{const raw=nimInput.value,tr=raw.trim(),isNum=tr.length>0&&[...tr].every(c=>c>="0"&&c<="9");if(isNum){if(sdrop)sdrop.style.display="none";const val=tr.slice(0,2);nimInput.value=val;if(val.length<2){if(hiddenId)hiddenId.value="";if(preview){preview.textContent=val.length===1?"Ketik 1 digit NIM lagi ("+val+"_)...":"Wajib ketik 2 digit NIM belakang atau nama mahasiswa";preview.style.background="#F8FAFC";preview.style.borderColor="#CBD5E1";preview.style.color="#475569";}return;}const match=(classRoster||[]).find(st=>String(st.nim||"").trim().slice(-2)===val);if(match){pickStudent(match);}else{if(hiddenId)hiddenId.value="";if(preview){preview.textContent="✖ NIM berakhiran "+val+" tidak ditemukan di kelas ini";preview.style.background="#FEE2E2";preview.style.borderColor="#991B1B";preview.style.color="#991B1B";}}return;}const q=tr.toLowerCase();if(hiddenId)hiddenId.value="";if(!q){if(sdrop)sdrop.style.display="none";if(preview){preview.textContent="Nama mahasiswa akan tertampil di sini";preview.style.background="#F8FAFC";preview.style.borderColor="#CBD5E1";preview.style.color="#475569";}return;}const hits=(classRoster||[]).filter(st=>String(st.full_name||"").toLowerCase().includes(q)).slice(0,6);if(sdrop){sdrop.innerHTML="";hits.forEach(st=>{const b=document.createElement("button");b.type="button";b.style.cssText="display:block;width:100%;text-align:left;padding:.45rem .7rem;border:0;border-bottom:1px solid #E2E8F0;background:#fff;cursor:pointer;font-size:12.5px";b.textContent=st.full_name+" ("+st.nim+")";b.onclick=()=>{nimInput.value=st.full_name;pickStudent(st);};sdrop.appendChild(b);});sdrop.style.display=hits.length?"block":"none";}if(preview){preview.textContent=hits.length?"Pilih nama mahasiswa dari daftar di bawah...":"✖ Nama "+tr+" tidak ditemukan di kelas ini";preview.style.background=hits.length?"#FEF9C3":"#FEE2E2";preview.style.borderColor=hits.length?"#CA8A04":"#991B1B";preview.style.color=hits.length?"#854D0E":"#991B1B";}});const bm=document.getElementById("bph-m");if(bm&&location.search.includes("welcome_bph=1"))bm.style.display="flex";document.getElementById("bph-ok")?.addEventListener("click",()=>bm.style.display="none");const ni=document.getElementById("sname"),nd=document.getElementById("sdrop");ni?.addEventListener("input",()=>{const q=ni.value.toLowerCase().trim();nd.innerHTML="";if(!q){nd.style.display="none";return;}const m=(classRoster||[]).filter(x=>x.full_name.toLowerCase().includes(q)).slice(0,6);m.forEach(st=>{const b=document.createElement("button");b.type="button";b.style.cssText="display:block;width:100%;text-align:left;padding:6px;border:0;border-bottom:1px solid #eee;background:#fff";b.textContent=st.full_name+" ("+st.nim+")";b.onclick=()=>{hiddenId.value=st.id;nimInput.value=String(st.nim).slice(-2);ni.value=st.full_name;preview.textContent="OK: "+st.full_name;nd.style.display="none";};nd.appendChild(b);});nd.style.display=m.length?"block":"none";});const wb=document.getElementById("wbadge");const sy=()=>{if(wb)wb.textContent=(weeksCountInput?.value||1)+" "+(document.documentElement.dataset.kasMonthly==="1"?"Bulan":"Minggu");};weeksCountInput?.addEventListener("input",sy);function initKasBatchUI(){const tbl=document.querySelector(".kas-table-scroll table");if(!tbl||document.getElementById("bk-btn"))return;const fsAll=[...tbl.querySelectorAll("form")].filter(f=>f.querySelector("input[name=action][value=toggle_status]"));if(!fsAll.length)return;const aw=Number(fsAll[0].querySelector("input[name=week_number]")?.value||1),mw=Math.max(aw,16);const top=document.createElement("div");top.style.cssText="margin-bottom:.75rem;display:flex;justify-content:flex-end";const btn=document.createElement("button");btn.type="button";btn.id="bk-btn";btn.className="btn btn-secondary";btn.textContent="Mode Edit Ceklis Mingguan";top.appendChild(btn);tbl.closest(".kas-table-scroll").before(top);const bar=document.createElement("div");bar.style.cssText="display:none;margin-bottom:.85rem;padding:.8rem;border:1.5px solid #0B1220;border-radius:.85rem;background:#F8FAFC;gap:.6rem;flex-wrap:wrap;align-items:center";const bAll=document.createElement("button");bAll.type="button";bAll.className="btn btn-secondary";bAll.textContent="Pilih Semua";const inQ=document.createElement("input");inQ.type="number";inQ.min="1";inQ.max="16";inQ.value="1";inQ.style.cssText="width:65px;padding:.3rem";const bGr=document.createElement("button");bGr.type="button";bGr.className="btn btn-primary";bGr.textContent="Tandai Hijau (Jumlah Minggu)";const fSv=document.createElement("form");fSv.method="POST";fSv.style.margin="0";const i1=document.createElement("input");i1.type="hidden";i1.name="action";i1.value="batch_kas_update";const i2=document.createElement("input");i2.type="hidden";i2.name="redirect_week";i2.value=String(aw);const i3=document.createElement("input");i3.type="hidden";i3.name="updates_json";i3.value="[]";const bSub=document.createElement("button");bSub.type="submit";bSub.className="btn btn-primary";bSub.textContent="Simpan Ceklis";fSv.append(i1,i2,i3,bSub);bar.append(bAll,inQ,bGr,fSv);top.after(bar);const hTr=tbl.querySelector("thead tr"),mTh=document.createElement("th");mTh.className="bk-c";mTh.style.display="none";const mCb=document.createElement("input");mCb.type="checkbox";mTh.appendChild(mCb);hTr.prepend(mTh);const mp=new Map();const setC=(el,p)=>{const sid=el.dataset.sid,wk=Number(el.dataset.wk),og=el.dataset.og==="1";el.dataset.p=p?"1":"0";el.textContent=p?"V":"X";el.style.background=p?"#4ADE80":"#FCA5A5";const k=sid+":"+wk;if(p===og)mp.delete(k);else mp.set(k,{student_id:sid,week_number:wk,is_paid:p});i3.value=JSON.stringify([...mp.values()]);};tbl.querySelectorAll("tbody tr").forEach(tr=>{const f=tr.querySelector("form");if(!f)return;const sid=f.querySelector("input[name=student_id]")?.value||"",ip=f.querySelector("input[name=next_paid]")?.value==="false";const td=document.createElement("td");td.className="bk-c";td.style.display="none";const cb=document.createElement("input");cb.type="checkbox";cb.className="bk-r";cb.dataset.sid=sid;td.appendChild(cb);tr.prepend(td);const aTd=f.parentElement;f.classList.add("bk-of");const wDiv=document.createElement("div");wDiv.className="bk-w";wDiv.style.cssText="display:none;flex-wrap:wrap;gap:3px";for(let w=1;w<=mw;w++){const p=w===aw?ip:false,b=document.createElement("button");b.type="button";b.className="bk-b";b.dataset.sid=sid;b.dataset.wk=String(w);b.dataset.og=p?"1":"0";b.dataset.p=p?"1":"0";b.textContent=p?"V":"X";b.style.cssText="width:24px;height:24px;border:1px solid #0B1220;border-radius:5px;font-weight:800;font-size:10px;background:"+(p?"#4ADE80":"#FCA5A5");b.onclick=()=>setC(b,b.dataset.p!=="1");wDiv.appendChild(b);}aTd.appendChild(wDiv);});let on=false;btn.onclick=()=>{on=!on;btn.textContent=on?"Tutup Edit Ceklis":"Mode Edit Ceklis Mingguan";bar.style.display=on?"flex":"none";document.querySelectorAll(".bk-c").forEach(e=>e.style.display=on?"table-cell":"none");document.querySelectorAll(".bk-of").forEach(e=>e.style.display=on?"none":"block");document.querySelectorAll(".bk-w").forEach(e=>e.style.display=on?"flex":"none");};mCb.onchange=()=>document.querySelectorAll(".bk-r").forEach(x=>x.checked=mCb.checked);bAll.onclick=()=>{const a=[...document.querySelectorAll(".bk-r")],st=a.every(x=>x.checked);a.forEach(x=>x.checked=!st);};bGr.onclick=()=>{const ids=[...document.querySelectorAll(".bk-r:checked")].map(x=>x.dataset.sid),q=Math.max(1,Number(inQ.value||1));if(!ids.length)return alert("Pilih mahasiswa dulu");ids.forEach(sid=>{for(let o=0;o<q;o++){const b=[...document.querySelectorAll(".bk-b")].find(el=>el.dataset.sid===sid&&el.dataset.wk===String(aw+o));if(b)setC(b,true);}});};}initKasBatchUI();function initKasTrashUI(){if(document.getElementById("dr-open-btn"))return;const NL=String.fromCharCode(10),rawJson=document.getElementById("tx-sync-data")?.textContent||"{}";let payload={active:[],deleted:[]};try{payload=JSON.parse(rawJson);}catch(_){}const tbl=[...document.querySelectorAll("table")].find(t=>{const h=(t.querySelector("thead")?.innerText||"").toLowerCase();return h.includes("tanggal")&&h.includes("nominal");});if(!tbl)return;const drBtn=document.createElement("button");drBtn.type="button";drBtn.id="dr-open-btn";drBtn.className="btn btn-secondary";drBtn.textContent="Deleted Report ("+payload.deleted.length+")";drBtn.style.cssText="padding:.38rem .85rem;font-size:12px;font-weight:800;border:1.5px solid #0B1220;border-radius:999px;margin-left:.45rem;background:#FFF1F2;color:#9F1239";const csvBtn=[...document.querySelectorAll("a,button")].find(el=>/.csv|sheets|download/i.test((el.textContent||"")+(el.getAttribute("href")||"")));if(csvBtn)csvBtn.insertAdjacentElement("afterend",drBtn);const modal=document.createElement("div");modal.id="dr-modal";modal.style.cssText="display:none;position:fixed;inset:0;z-index:9998;background:rgba(11,18,32,.55);align-items:center;justify-content:center;padding:1rem";const box=document.createElement("div");box.style.cssText="max-width:620px;width:100%;max-height:82vh;overflow:auto;background:#fff;border:2px solid #0B1220;border-radius:1rem;padding:1.15rem";const hd=document.createElement("div");hd.style.cssText="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem";const tt=document.createElement("strong");tt.textContent="Deleted Report. Tersimpan di Database (Otomatis Hapus Permanen 7 Hari)";const xb=document.createElement("button");xb.type="button";xb.className="btn btn-secondary";xb.textContent="Tutup";xb.style.cssText="padding:.25rem .65rem;font-size:12px";hd.append(tt,xb);const list=document.createElement("div");box.append(hd,list);modal.append(box);document.body.appendChild(modal);function postAction(act,txId){const f=document.createElement("form");f.method="POST";f.style.display="none";const a=document.createElement("input");a.name="action";a.value=act;const i=document.createElement("input");i.name="tx_id";i.value=txId;f.append(a,i);document.body.appendChild(f);f.submit();}const trs=[...tbl.querySelectorAll("tbody tr")];trs.forEach((tr,idx)=>{const tx=payload.active[idx];const td=tr.querySelector("td");if(!tx||!td||td.querySelector(".dr-ico"))return;td.style.whiteSpace="nowrap";const b=document.createElement("button");b.type="button";b.className="dr-ico";b.title="Pindahkan ke Deleted Report";b.innerHTML="<svg width=14 height=14 viewBox=\"0 0 24 24\" fill=none stroke=currentColor stroke-width=2.2><polyline points=\"3 6 5 6 21 6\"></polyline><path d=\"M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6\"></path><path d=\"M10 11v6\"></path><path d=\"M14 11v6\"></path></svg>";b.style.cssText="display:inline-flex;align-items:center;vertical-align:middle;margin-right:.45rem;padding:.22rem;border:1.5px solid #BE123C;border-radius:.4rem;background:#FFF1F2;color:#BE123C;cursor:pointer";b.onclick=()=>{const msg="Verifikasi Hapus:"+NL+"Data ini akan dipindahkan ke Deleted Report (Sampah) dan akan dihapus PERMANEN dari database Supabase secara otomatis dalam 7 hari."+NL+NL+"Lanjutkan memindahkan ke sampah?";if(confirm(msg))postAction("soft_delete_tx",tx.id);};td.prepend(b);});if(!payload.deleted.length){const p=document.createElement("p");p.textContent="Belum ada data di Deleted Report.";p.style.cssText="font-size:13px;color:#64748B;margin:0";list.append(p);}else{payload.deleted.forEach(it=>{const d=document.createElement("div");d.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.65rem;border:1.5px solid #CBD5E1;border-radius:.75rem;margin-bottom:.5rem;background:#F8FAFC;font-size:12px;font-weight:700";const left=document.createElement("div");const leftDays=Math.max(0,Math.ceil((604800000-(Date.now()-new Date(it.deleted_at).getTime()))/86400000));left.innerHTML="<div>"+it.label+"</div><small style=color:#64748B;font-weight:600>Sisa waktu sebelum dihapus permanen di database: "+leftDays+" hari</small>";const btns=document.createElement("div");btns.style.cssText="display:flex;gap:.35rem;flex-shrink:0";const rb=document.createElement("button");rb.type="button";rb.className="btn btn-primary";rb.textContent="Pulihkan";rb.style.cssText="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #0B1220;border-radius:999px";rb.onclick=()=>postAction("restore_tx",it.id);const pb=document.createElement("button");pb.type="button";pb.className="btn btn-secondary";pb.textContent="Hapus Permanen";pb.style.cssText="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #BE123C;color:#BE123C;border-radius:999px";pb.onclick=()=>{if(confirm("Hapus permanen data ini dari database Supabase sekarang?"))postAction("purge_tx",it.id);};btns.append(rb,pb);d.append(left,btns);list.append(d);});}drBtn.onclick=()=>modal.style.display="flex";xb.onclick=()=>modal.style.display="none";modal.onclick=e=>{if(e.target===modal)modal.style.display="none";};}initKasTrashUI();
 function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.getElementById("is_kas_rutin_toggle");const amt=document.getElementById("amount");if(!amt)return;let filledOnce=false;const onlyDigits=v=>[...String(v||"")].filter(ch=>ch>="0"&&ch<="9").join("");const isNonRutin=()=>tg?!tg.checked:false;const syncAttrs=()=>{if(isNonRutin()){amt.type="text";amt.inputMode="numeric";amt.removeAttribute("min");amt.removeAttribute("step");amt.placeholder="Ketik angka (misal: 2 -> 20000)";}else{amt.type="number";amt.min="500";amt.step="500";}};const resetAmt=()=>{filledOnce=false;amt.value="";amt.defaultValue="";syncAttrs();};const multiplyIfNeeded=()=>{if(!isNonRutin())return;const digits=onlyDigits(amt.value);if(!digits){filledOnce=false;return;}let head=digits;if(digits.endsWith("0000")&&digits.length>4){head=digits.slice(0,-4);}const n=Number(head);if(n>0&&n<1000){filledOnce=true;amt.value=String(n*10000);try{amt.setSelectionRange(head.length,head.length);}catch(_){}}};if(tg){tg.addEventListener("change",()=>{if(isNonRutin())resetAmt();else{filledOnce=false;syncAttrs();}});}amt.addEventListener("input",()=>{if(!isNonRutin())return;const digits=onlyDigits(amt.value);if(!digits){filledOnce=false;return;}multiplyIfNeeded();});amt.addEventListener("blur",multiplyIfNeeded);const frm=amt.closest("form");if(frm){frm.addEventListener("submit",multiplyIfNeeded,true);}syncAttrs();}initKasNominalMultiplier();
 </script>
 
@@ -959,10 +1022,10 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;margin-bottom:1rem;padding-bottom:.85rem;border-bottom:1.5px solid #E2E8F0;">
     <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
       <h2 style="margin:0;font-size:1.15rem;font-weight:900;color:#0B1220;">Rekap Kas Akhir Semester &amp; Tutup Buku</h2>
-      <span style="padding:.18rem .6rem;font-size:11px;font-weight:800;border-radius:9999px;background:#DCFCE7;color:#14532D;border:1.5px solid #0B1220;">AKTIF BERJALAN ({targetWeeks} MINGGU)</span>
+      <span style="padding:.18rem .6rem;font-size:11px;font-weight:800;border-radius:9999px;background:#DCFCE7;color:#14532D;border:1.5px solid #0B1220;">AKTIF BERJALAN ({targetWeeks} {cycleUnitCap.toUpperCase()})</span>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;">
-      <label style="display:inline-flex;align-items:center;gap:.35rem;font-size:12px;font-weight:800;color:#0B1220;">Target Minggu:<select id="target-weeks-sel" style="padding:.35rem .55rem;font-size:12px;font-weight:800;border:1.5px solid #0B1220;border-radius:.6rem;background:#F0FDF4;">{Array.from({length:16},(_,i)=>i+1).map(n=>(<option value={n} selected={n===targetWeeks}>{n} Minggu</option>))}</select></label>
+      <label style="display:inline-flex;align-items:center;gap:.35rem;font-size:12px;font-weight:800;color:#0B1220;">Target {cycleUnitCap}:<select id="target-weeks-sel" style="padding:.35rem .55rem;font-size:12px;font-weight:800;border:1.5px solid #0B1220;border-radius:.6rem;background:#F0FDF4;">{Array.from({length:16},(_,i)=>i+1).map(n=>(<option value={n} selected={n===targetWeeks}>{n} {cycleUnitCap}</option>))}</select></label>
       <select id="rekap-sem-sel" style="padding:.38rem .7rem;font-size:12px;font-weight:700;border:1.5px solid #0B1220;border-radius:.65rem;background:#F8FAFC;">
         <option value="Semester 1 (Ganjil 2026)">Semester 1 · Ganjil 2026</option>
         <option value="Semester 2 (Genap 2027)">Semester 2 · Genap 2027</option>
@@ -974,7 +1037,7 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
     <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F8FAFC;"><small style="color:#475569;font-weight:700;">Pemasukan Semester</small><div style="font-size:1.25rem;font-weight:900;color:#059669;">Rp {totalIncome.toLocaleString("id-ID")}</div></div>
     <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F8FAFC;"><small style="color:#475569;font-weight:700;">Pengeluaran Semester</small><div style="font-size:1.25rem;font-weight:900;color:#DC2626;">Rp {totalExpense.toLocaleString("id-ID")}</div></div>
     <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F8FAFC;"><small style="color:#475569;font-weight:700;">Saldo Akhir (Carry-Over)</small><div style="font-size:1.25rem;font-weight:900;color:#0284C7;">Rp {balance.toLocaleString("id-ID")}</div></div>
-    <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F0FDF4;"><small style="color:#166534;font-weight:700;">Ketepatan Bayar Kas Rutin</small><div style="font-size:1.25rem;font-weight:900;color:#14532D;">{compliancePct}% ({totalPaidWeeks}/{totalTargetWeeks} mgg)</div></div>
+    <div style="padding:.85rem;border:1.5px solid #CBD5E1;border-radius:.85rem;background:#F0FDF4;"><small style="color:#166534;font-weight:700;">Ketepatan Bayar Kas Rutin</small><div style="font-size:1.25rem;font-weight:900;color:#14532D;">{compliancePct}% ({totalPaidWeeks}/{totalTargetWeeks} {cycleShort})</div></div>
   </div>
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.75rem;">
     <strong style="font-size:.92rem;color:#0B1220;">Audit Ketepatan Bayar &amp; Kas Terlewat Mahasiswa ({students.length} Mahasiswa)</strong>
@@ -985,7 +1048,7 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
       </div>
       <div style="display:flex;gap:.35rem;flex-wrap:wrap;">
       <button type="button" class="btn btn-secondary rkp-flt" data-flt="all" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #0B1220;border-radius:999px;background:#0B1220;color:#fff;">Semua ({students.length})</button>
-      <button type="button" class="btn btn-secondary rkp-flt" data-flt="paid" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #0B1220;border-radius:999px;">Terpenuhi {targetWeeks} Minggu ({students.length - studentsWithArrears.length})</button>
+      <button type="button" class="btn btn-secondary rkp-flt" data-flt="paid" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #0B1220;border-radius:999px;">Terpenuhi {targetWeeks} {cycleUnitCap} ({students.length - studentsWithArrears.length})</button>
       <button type="button" class="btn btn-secondary rkp-flt" data-flt="arrears" style="padding:.28rem .65rem;font-size:11.5px;border:1.5px solid #BE123C;color:#BE123C;border-radius:999px;">Ada Kas Terlewat ({studentsWithArrears.length})</button>
       </div>
     </div>
@@ -997,8 +1060,8 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
         {studentAuditList.map((st: any) => (
           <tr class="rkp-row" data-status={st.unpaid.length === 0 ? "paid" : "arrears"} data-name={String(st.full_name || "").toLowerCase()} data-nim={String(st.nim || "").toLowerCase()} style="border-top:1px solid #E2E8F0;transition:background .25s;">
             <td style="padding:.5rem .7rem;font-weight:700;">{st.nim} · {st.full_name}</td>
-            <td style="padding:.5rem .7rem;">{st.paidCount}/{targetWeeks} mgg</td>
-            <td style="padding:.5rem .7rem;">{st.unpaid.length === 0 ? <span style="color:#15803D;font-weight:800;">Terpenuhi Penuh</span> : <span style="color:#BE123C;font-weight:700;"><button type="button" class="rkp-unpaid-trigger" data-student-id={st.id} data-per-week={st.unpaid.length > 0 ? Math.round(st.arrearsAmount / st.unpaid.length) : 5000} data-student={st.full_name} data-nim={st.nim} data-weeks={st.unpaid.join(",")} data-amount={st.arrearsAmount.toLocaleString("id-ID")} style="background:none;border:none;padding:0;color:#BE123C;font-weight:800;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:12px;">{st.unpaid.length} minggu terlewat</button> · Rp {st.arrearsAmount.toLocaleString("id-ID")}</span>}</td>
+            <td style="padding:.5rem .7rem;">{st.paidCount}/{targetWeeks} {cycleShort}</td>
+            <td style="padding:.5rem .7rem;">{st.unpaid.length === 0 ? <span style="color:#15803D;font-weight:800;">Terpenuhi Penuh</span> : <span style="color:#BE123C;font-weight:700;"><button type="button" class="rkp-unpaid-trigger" data-student-id={st.id} data-per-week={st.unpaid.length > 0 ? Math.round(st.arrearsAmount / st.unpaid.length) : 5000} data-student={st.full_name} data-nim={st.nim} data-weeks={st.unpaid.join(",")} data-amount={st.arrearsAmount.toLocaleString("id-ID")} style="background:none;border:none;padding:0;color:#BE123C;font-weight:800;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:12px;">{st.unpaid.length} {missedLabelLow}</button> · Rp {st.arrearsAmount.toLocaleString("id-ID")}</span>}</td>
             <td style="padding:.5rem .7rem;text-align:right;">
               {canManageKas && st.unpaid.length > 0 && (
                 <button type="button" class="btn btn-primary rkp-unpaid-trigger" data-auto-edit="1" data-student-id={st.id} data-per-week={st.unpaid.length > 0 ? Math.round(st.arrearsAmount / st.unpaid.length) : 5000} data-student={st.full_name} data-nim={st.nim} data-weeks={st.unpaid.join(",")} data-amount={st.arrearsAmount.toLocaleString("id-ID")} style="padding:.24rem .6rem;font-size:11px;border-radius:999px;cursor:pointer;">Lunasi Sisa</button>
@@ -1068,7 +1131,7 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
     </div>
   )}
 <script>(function(){
-    const valid = ["input", "checklist", "recap", "akses"];
+    const valid = ["input", "checklist", "recap", "akses", "pengaturan"];
     function setKasView(v, pushUrl) {
       if (!valid.includes(v)) v = "input";
       document.querySelectorAll("[data-kas-section]").forEach(el => {
@@ -1091,6 +1154,7 @@ function initKasNominalMultiplier(){window.__kasNomFinal=true;const tg=document.
     let initV = initU.searchParams.get("view") || "input";
     if (initU.hash === "#rekap-semester") initV = "recap";
     if (initU.searchParams.get("req_sent") || initU.searchParams.get("key_ok") || initU.searchParams.get("key_err") || initU.searchParams.get("ft_updated")) initV = "akses";
+    if (initU.searchParams.get("cfg_saved") || initU.searchParams.get("cfg_err")) initV = "pengaturan";
     setKasView(initV, false);
     document.querySelectorAll(".kas-tab-btn").forEach(btn => btn.addEventListener("click", () => setKasView(btn.getAttribute("data-view") || "input", true)));
 
