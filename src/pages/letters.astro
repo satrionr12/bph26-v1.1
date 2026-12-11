@@ -218,7 +218,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
     <div class="card" style="margin-bottom:1.5rem; border:2px solid #0B1220; border-radius:1.15rem;">
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.75rem;">
         <div><h2 style="margin:0; font-size:1.15rem; font-weight:900;">Notulensi Rapat Cepat (Live Messenger)</h2><small style="color:var(--muted);">Kirim kalimat-kalimat pendek selama rapat, lalu klik Satukan untuk menyusunnya menjadi paragraf dan poin utuh.</small></div>
-      </div>
+        <button type="button" id="btn-clear-chat" class="btn btn-secondary" style="padding:0.32rem 0.7rem; font-size:11.5px; border:1.5px solid #CBD5E1; border-radius:999px;">Bersihkan Sesi</button>
       </div>
       <div style="margin-bottom:0.75rem;"><label for="ntl_meeting_title">Judul / Topik Pertemuan</label><input id="ntl_meeting_title" type="text" placeholder="Contoh: Rapat Koordinasi BPH & Evaluasi Kas" /></div>
       <div id="ntl-chat-feed" class="chat-feed"><div style="text-align:center; color:#64748B; font-size:12px; margin:auto;">Ketik kalimat pendek di bawah lalu tekan Send atau tombol Enter...</div></div>
@@ -250,6 +250,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
           </div>
         </form>
       </div>
+    </div>
     <div class="card" style="border:2px solid #0B1220; border-radius:1.15rem;">
       <h2 style="margin:0 0 0.75rem; font-size:1.1rem; font-weight:900;">Arsip Notulensi Rapat ({notulensiList.length})</h2>
       {notulensiList.length === 0 ? (<p style="color:var(--muted); margin:0;">Belum ada notulensi rapat tersimpan.</p>) : (<div style="display:grid; gap:0.75rem;">{notulensiList.map((n: any) => (<article style="padding:0.9rem; border:1.5px solid #CBD5E1; border-radius:0.85rem; background:#F8FAFC;"><div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.35rem;"><strong style="font-size:14px; color:#0B1220;">{n.subject}</strong><span class="badge badge-cyan">{n.reference_number}</span></div><div style="font-size:12.5px; color:#334155; white-space:pre-line; line-height:1.55;">{n.body_notes}</div></article>))}</div>)}
@@ -492,7 +493,21 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
   var autoSendChk = document.getElementById("chk-stt-autosend");
   var chatInp = document.getElementById("ntl-chat-input");
   var sendBtn = document.getElementById("btn-send-note");
-  var rec = null, isRecording = false, manualStop = false;
+  var rec = null, isRecording = false, manualStop = false, latestInterim = "";
+  function commitSpeechText(raw){
+    var clean = String(raw || "").trim();
+    if(!clean || !chatInp) return;
+    var formatted = clean.charAt(0).toUpperCase() + clean.slice(1);
+    if(!/[.!?]$/.test(formatted)) formatted += ".";
+    if(autoSendChk && autoSendChk.checked && sendBtn){
+      chatInp.value = formatted;
+      sendBtn.click();
+      if(liveText) liveText.textContent = "Tercatat: " + formatted;
+    } else {
+      chatInp.value = formatted;
+      if(liveText) liveText.textContent = "Masuk ke kotak teks (klik Send untuk mengirim).";
+    }
+  }
   function updateMicUi(active){
     isRecording = active;
     if(micBtn){
@@ -504,12 +519,13 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
   }
   function stopRecording(){
     manualStop = true;
+    if(latestInterim){ var pending = latestInterim; latestInterim = ""; commitSpeechText(pending); }
     if(rec){ try{ rec.stop(); }catch(e){} }
     updateMicUi(false);
   }
   function startRecording(){
     if(!SpeechRec){ alert("Browser perangkat ini belum mendukung Speech-to-Text. Gunakan Google Chrome atau Microsoft Edge."); return; }
-    manualStop = false;
+    manualStop = false; latestInterim = "";
     rec = new SpeechRec();
     rec.lang = "id-ID";
     rec.continuous = true;
@@ -522,19 +538,14 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
         if(ev.results[i].isFinal) finalChunk += tr + " ";
         else interim += tr;
       }
-      if(interim && liveText) liveText.textContent = "Transkrip sementara: " + interim.trim();
-      var cleanFinal = finalChunk.trim();
-      if(cleanFinal && chatInp){
-        var formatted = cleanFinal.charAt(0).toUpperCase() + cleanFinal.slice(1);
-        if(!/[.!?]$/.test(formatted)) formatted += ".";
-        if(autoSendChk && autoSendChk.checked && sendBtn){
-          chatInp.value = formatted;
-          sendBtn.click();
-          if(liveText) liveText.textContent = "Tercatat: " + formatted;
-        } else {
-          chatInp.value = (chatInp.value ? chatInp.value.trim() + " " : "") + formatted;
-          if(liveText) liveText.textContent = "Masuk ke kotak teks (klik Send untuk mengirim).";
-        }
+      latestInterim = interim.trim();
+      if(latestInterim){
+        if(liveText) liveText.textContent = "Mendengar: " + latestInterim;
+        if(chatInp) chatInp.value = latestInterim;
+      }
+      if(finalChunk.trim()){
+        latestInterim = "";
+        commitSpeechText(finalChunk.trim());
       }
     };
     rec.onerror = function(ev){
@@ -544,6 +555,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
       }
     };
     rec.onend = function(){
+      if(latestInterim){ var pending = latestInterim; latestInterim = ""; commitSpeechText(pending); }
       if(!manualStop){ try{ rec.start(); }catch(e){ updateMicUi(false); } }
       else { updateMicUi(false); }
     };
