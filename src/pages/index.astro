@@ -1,15 +1,22 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
-import { createSupabaseServerClient } from '@lib/supabase';
+import { createSupabaseServerClient, createSupabaseAdminClient } from '@lib/supabase';
 
 const supabase = createSupabaseServerClient();
 
-const [agendasRes, postsRes] = await Promise.all([
-  supabase.from('agendas').select('*').order('created_at', { ascending: false }).limit(3),
-  supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(3)
+let readDb: any = supabase; try { readDb = createSupabaseAdminClient(); } catch {}
+const [agendasRes, fallbackAgdRes, postsRes] = await Promise.all([
+  readDb.from('agendas').select('*').order('created_at', { ascending: false }).limit(6),
+  readDb.from('letters').select('*').eq('letter_type', 'agenda').order('created_at', { ascending: false }).limit(6),
+  readDb.from('posts').select('*').order('created_at', { ascending: false }).limit(3)
 ]);
 
-const agendas = agendasRes.data || [];
+const fbAgendas = (fallbackAgdRes.data || []).map((l: any) => {
+  const rawNotes = String(l?.body_notes ?? '');
+  const brEnd = rawNotes.startsWith('[') ? rawNotes.indexOf(']') : -1;
+  return { id: l.id, title: l.subject ?? 'Agenda', date_label: brEnd > 0 ? rawNotes.slice(1, brEnd) : String(l?.reference_number ?? '').replace('AGD-', ''), location: l.recipient !== '-' ? l.recipient : '', description: brEnd > 0 ? rawNotes.slice(brEnd + 1).trim() : rawNotes, created_at: l.created_at };
+});
+const agendas = [...(agendasRes.data || []), ...fbAgendas].slice(0, 3);
 const posts = postsRes.data || [];
 
 function formatDate(iso: string) {
