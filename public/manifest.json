@@ -1,0 +1,25 @@
+{
+  "name": "Biophoriast Space",
+  "short_name": "Biophoriast",
+  "description": "Portal Resmi Bioteknologi 2026 UIN Siber Syekh Nurjati Cirebon",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#617CB1",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
