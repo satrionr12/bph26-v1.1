@@ -19,7 +19,7 @@ const isBendaharaA = normRoles.some((r) => r.includes("bendahara") && (r.include
 const isKosmaA = normRoles.some((r) => r.includes("kosma") && (r.includes("kelas a") || r.endsWith(" a") || r.endsWith("_a"))) || (_hasKosmaKas && (_clsKas === "kelas a" || _clsKas === "a"));
 const isKosmaB = normRoles.some((r) => r.includes("kosma") && (r.includes("kelas b") || r.endsWith(" b") || r.endsWith("_b"))) || (_hasKosmaKas && (_clsKas === "kelas b" || _clsKas === "b"));
 const isTreasurer = isBendaharaA || isBendaharaB || _hasBendahara;
-const isExternalActor = (isKetua || _hasKosmaKas) && !isTreasurer;
+const isExternalActor = isKetua || (_hasKosmaKas && !isTreasurer);
 const externalRoleLabel = isKetua ? "Ketua Angkatan" : isKosmaA ? "Kosma Kelas A" : isKosmaB ? "Kosma Kelas B" : "Kosma";
 
 const reqClass = (Astro.url.searchParams.get("kelas") || "").toUpperCase();
@@ -40,11 +40,15 @@ try { gateDb = createSupabaseAdminClient(); } catch {}
 const activeWeek = Number(Astro.url.searchParams.get('week') || '1');
 const targetWeeks = Math.min(16, Math.max(1, Number(Astro.url.searchParams.get("target_weeks") || "16")));
 
-const [{ data: accCtrl }, { data: accReqs }, { data: extLogs }] = await Promise.all([
+const [rCtrl, rReqs, rLogs1, rLogs2] = await Promise.all([
   gateDb.from("kas_access_control").select("*").eq("id", "GLOBAL").maybeSingle(),
   gateDb.from("kas_access_requests").select("*").order("created_at", { ascending: false }).limit(20),
-  gateDb.from("kas_external_logs").select("*").order("created_at", { ascending: false }).limit(50)
+  gateDb.from("kas_external_logs").select("*").order("created_at", { ascending: false }).limit(50),
+  supabase.from("kas_external_logs").select("*").order("created_at", { ascending: false }).limit(50)
 ]);
+const accCtrl = rCtrl.data;
+const accReqs = rReqs.data;
+const extLogs = (rLogs1.data && rLogs1.data.length > 0) ? rLogs1.data : (rLogs2.data ?? []);
 const nowMs = Date.now();
 const fastTrackOn = Boolean(accCtrl?.fast_track);
 const verifiedKeyCookie = String(Astro.cookies.get("kas_ext_key")?.value || "").trim();
@@ -102,7 +106,9 @@ if (Astro.request.method === 'POST' && canManageKas) {
     if (logAct && !["request_kas_access","verify_kas_key","toggle_fast_track","approve_kas_access","revoke_kas_access"].includes(logAct)) {
       const desc = String(logForm.get("description") || logForm.get("category") || logForm.get("tx_id") || logForm.get("student_id") || "").trim();
       const amt = logForm.get("amount") ? ` · Rp ${Number(logForm.get("amount")).toLocaleString("id-ID")}` : "";
-      await gateDb.from("kas_external_logs").insert({ actor_id: profile.id, actor_name: profile.full_name || "Pengurus", actor_role: externalRoleLabel, action_type: logAct, detail: `${logAct}${desc ? " (" + desc + ")" : ""}${amt}` });
+      const logRow = { actor_id: profile.id, actor_name: profile.full_name || "Pengurus", actor_role: externalRoleLabel, action_type: logAct, detail: `${logAct}${desc ? " (" + desc + ")" : ""}${amt}` };
+      const lIns = await gateDb.from("kas_external_logs").insert(logRow);
+      if (lIns.error) await supabase.from("kas_external_logs").insert(logRow);
     }
   }
   const form = await Astro.request.formData();
@@ -111,13 +117,19 @@ if (Astro.request.method === 'POST' && canManageKas) {
   if (action === "kas_masuk") {
     const studentId = String(form.get("student_id") ?? "").trim();
     const amount = Number(form.get("amount") ?? 0);
-    const incomeType = String(form.get("income_type") ?? "").trim() || "Kas Rutin";
+    const rawIncomeType = String(form.get("income_type") ?? "").trim();
     const description = String(form.get("description") ?? "").trim();
     const weekRaw = String(form.get("week_number") ?? "").trim();
     const weekNumber = weekRaw ? Number(weekRaw) : null;
+    const weeksCount = Math.max(1, Number(form.get("weeks_count") ?? 1));
     const today = new Date().toISOString().slice(0, 10);
 
-    const isKasRutin = form.get("is_kas_rutin") === "on";
+    const toggleOn = form.get("is_kas_rutin") === "on";
+    const isOverDefault = amount > (5000 * weeksCount);
+    const isKasRutin = toggleOn && !isOverDefault;
+    const incomeType = isKasRutin
+      ? (rawIncomeType && rawIncomeType !== "Kas Non-Rutin" ? rawIncomeType : "Kas Rutin")
+      : (rawIncomeType && rawIncomeType !== "Kas Rutin" ? rawIncomeType : "Kas Non-Rutin");
 
     if (studentId && amount > 0) {
       if (isKasRutin && weekNumber && weekNumber >= 1) {
@@ -835,9 +847,8 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
       if (incomeTypeInput) {
         if (isOn) {
           incomeTypeInput.value = "Kas Rutin";
-        } else if (incomeTypeInput.value === "Kas Rutin") {
-          incomeTypeInput.value = "";
-          incomeTypeInput.focus();
+        } else {
+          incomeTypeInput.value = "Kas Non-Rutin";
         }
       }
       if (weekBox) weekBox.style.display = isOn ? "grid" : "none"; if (cfgWrap) cfgWrap.style.display = isOn ? "flex" : "none"; if (!isOn && cfgBox) { cfgOpen = false; cfgBox.style.display = "none"; if (cfgBtn) cfgBtn.textContent = "⚙ Atur Nominal & Siklus"; } if (weeksCountInput) weeksCountInput.disabled = !isOn; if (isOn) recalcKasAmount();
@@ -845,6 +856,18 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
       if (amountGrid) amountGrid.className = isOn ? "grid grid-2" : "grid";
     }
 
+    const amtElCheck = document.getElementById("amount");
+    const cfgAmtElCheck = document.getElementById("cfg_default_amt");
+    amtElCheck?.addEventListener("input", () => {
+      if (!rutinToggle?.checked) return;
+      const defBase = Math.max(500, Number(cfgAmtElCheck?.value || 5000));
+      const wkCnt = Math.max(1, Number(weeksCountInput?.value || 1));
+      const curVal = Number(String(amtElCheck.value || "").replace(/[^0-9]/g, ""));
+      if (curVal > defBase * wkCnt) {
+        rutinToggle.checked = false;
+        syncRutinToggle();
+      }
+    });
     rutinToggle?.addEventListener("change", syncRutinToggle);
     weekInput?.addEventListener("input", syncRutinToggle);
     syncRutinToggle();
