@@ -232,7 +232,13 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
       <div id="ntl-compiled-box" style="display:none; margin-top:1.1rem; padding:1rem; background:#F0FDF4; border:2px solid #15803D; border-radius:0.95rem;">
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.5rem;">
           <strong style="font-size:13.5px; color:#14532D;">Hasil Penyatuan Notulensi (Dapat Diedit Sebelum Diunduh / Diunggah)</strong>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem;">
+            <button type="button" id="btn-tts-draft-play" class="btn btn-secondary" style="padding:0.35rem 0.75rem; font-size:11.5px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px; background:#FEF9C3; color:#0B1220;">Dengarkan</button>
+            <button type="button" id="btn-tts-draft-pause" class="btn btn-secondary" style="display:none; padding:0.35rem 0.7rem; font-size:11.5px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px; background:#E0F2FE; color:#0369A1;">Jeda</button>
+            <button type="button" id="btn-tts-draft-stop" class="btn btn-secondary" style="display:none; padding:0.35rem 0.7rem; font-size:11.5px; font-weight:800; border:1.5px solid #B91C1C; border-radius:999px; background:#FEE2E2; color:#991B1B;">Stop</button>
+            <select id="sel-tts-rate" aria-label="Kecepatan Baca" style="width:auto; padding:0.3rem 0.5rem; font-size:11.5px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px; background:#FFFFFF;"><option value="0.9">0.9x</option><option value="1" selected>1.0x</option><option value="1.25">1.25x</option></select>
           <button type="button" id="btn-dl-notulensi-doc" class="btn btn-secondary" style="padding:0.35rem 0.75rem; font-size:11.5px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px; background:#FFFFFF;">Unduh Soft File (.doc)</button>
+          </div>
         </div>
         <form method="POST" id="ntl-save-form" style="margin:0;">
           <input type="hidden" name="action" value="save_notulensi" />
@@ -248,7 +254,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
     </div>
     <div class="card" style="border:2px solid #0B1220; border-radius:1.15rem;">
       <h2 style="margin:0 0 0.75rem; font-size:1.1rem; font-weight:900;">Arsip Notulensi Rapat ({notulensiList.length})</h2>
-      {notulensiList.length === 0 ? (<p style="color:var(--muted); margin:0;">Belum ada notulensi rapat tersimpan.</p>) : (<div style="display:grid; gap:0.75rem;">{notulensiList.map((n: any) => (<article style="padding:0.9rem; border:1.5px solid #CBD5E1; border-radius:0.85rem; background:#F8FAFC;"><div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.35rem;"><strong style="font-size:14px; color:#0B1220;">{n.subject}</strong><span class="badge badge-cyan">{n.reference_number}</span></div><div style="font-size:12.5px; color:#334155; white-space:pre-line; line-height:1.55;">{n.body_notes}</div></article>))}</div>)}
+      {notulensiList.length === 0 ? (<p style="color:var(--muted); margin:0;">Belum ada notulensi rapat tersimpan.</p>) : (<div style="display:grid; gap:0.75rem;">{notulensiList.map((n: any) => (<article style="padding:0.9rem; border:1.5px solid #CBD5E1; border-radius:0.85rem; background:#F8FAFC;"><div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.35rem;"><strong style="font-size:14px; color:#0B1220;">{n.subject}</strong><div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;"><button type="button" class="btn btn-secondary btn-tts-archive" data-title={n.subject} data-text={n.body_notes ?? ''} style="padding:0.22rem 0.6rem; font-size:11px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px; background:#FEF9C3; color:#0B1220;">Dengarkan</button><span class="badge badge-cyan">{n.reference_number}</span></div></div><div style="font-size:12.5px; color:#334155; white-space:pre-line; line-height:1.55;">{n.body_notes}</div></article>))}</div>)}
     </div>
   </section>
   <section id="sec-panel-agenda" style={activeMode === 'agenda' ? 'display:block;' : 'display:none;'}>
@@ -480,4 +486,26 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
     });
   </script>
 <script>(function(){function fitLetterPreview(){var vp=document.getElementById("letter-preview-viewport"),sh=document.getElementById("letter-print-sheet");if(!vp||!sh)return;var vw=vp.clientWidth;if(!vw)return;if(vw<720){var sc=vw/720;sh.style.transform="scale("+sc+")";vp.style.height=Math.ceil(sh.offsetHeight*sc)+"px";}else{sh.style.transform="none";sh.style.width="100%";vp.style.height="auto";}}window.addEventListener("resize",fitLetterPreview);document.addEventListener("click",function(){setTimeout(fitLetterPreview,40);});document.addEventListener("input",function(){setTimeout(fitLetterPreview,40);});setTimeout(fitLetterPreview,60);setTimeout(fitLetterPreview,350);})();</script>
+<script>(function(){
+  var synth = window.speechSynthesis;
+  var playBtn = document.getElementById("btn-tts-draft-play");
+  var pauseBtn = document.getElementById("btn-tts-draft-pause");
+  var stopBtn = document.getElementById("btn-tts-draft-stop");
+  var rateSel = document.getElementById("sel-tts-rate");
+  var ta = document.getElementById("ntl-compiled-textarea");
+  var titleInp = document.getElementById("ntl_meeting_title");
+  var activeArcBtn = null;
+  var queue = [], idx = 0, playing = false;
+  function pickIdVoice(){ if(!synth) return null; var vs = synth.getVoices() || []; return vs.find(function(v){ return (v.lang || "").toLowerCase().indexOf("id") === 0; }) || vs.find(function(v){ return (v.name || "").toLowerCase().indexOf("indonesia") !== -1; }) || null; }
+  function resetUi(){ playing = false; queue = []; idx = 0; if(playBtn){ playBtn.style.display = "inline-flex"; playBtn.textContent = "Dengarkan"; } if(pauseBtn){ pauseBtn.style.display = "none"; pauseBtn.textContent = "Jeda"; } if(stopBtn){ stopBtn.style.display = "none"; } if(activeArcBtn){ activeArcBtn.textContent = "Dengarkan"; activeArcBtn.style.background = "#FEF9C3"; activeArcBtn = null; } }
+  function stopAll(){ if(synth){ try{ synth.cancel(); }catch(e){} } resetUi(); }
+  function speakNext(){ if(!playing || idx >= queue.length){ resetUi(); return; } var u = new SpeechSynthesisUtterance(queue[idx]); u.lang = "id-ID"; var v = pickIdVoice(); if(v) u.voice = v; u.rate = Number(rateSel ? rateSel.value : 1) || 1; u.onend = function(){ idx++; speakNext(); }; u.onerror = function(){ resetUi(); }; synth.speak(u); }
+  function startSpeak(rawText, arcBtn){ if(!synth){ alert("Browser ini belum mendukung fitur pembaca suara."); return; } stopAll(); var clean = String(rawText || "").split(NL).join(". ").replace(/[#*_`>-]+/g, " ").replace(/  +/g, " ").trim(); if(!clean){ alert("Teks notulensi masih kosong."); return; } var parts = clean.split(". ").map(function(p){ return p.trim(); }).filter(Boolean); queue = parts.length ? parts : [clean]; idx = 0; playing = true; if(arcBtn){ activeArcBtn = arcBtn; arcBtn.textContent = "Stop Suara"; arcBtn.style.background = "#FEE2E2"; } else { if(playBtn) playBtn.style.display = "none"; if(pauseBtn) pauseBtn.style.display = "inline-flex"; if(stopBtn) stopBtn.style.display = "inline-flex"; } speakNext(); }
+  if(playBtn) playBtn.addEventListener("click", function(){ var head = titleInp && titleInp.value ? (titleInp.value + ". ") : ""; startSpeak(head + (ta ? ta.value : ""), null); });
+  if(pauseBtn) pauseBtn.addEventListener("click", function(){ if(!synth) return; if(synth.paused){ synth.resume(); pauseBtn.textContent = "Jeda"; } else if(synth.speaking){ synth.pause(); pauseBtn.textContent = "Lanjut"; } });
+  if(stopBtn) stopBtn.addEventListener("click", stopAll);
+  document.querySelectorAll(".btn-tts-archive").forEach(function(btn){ btn.addEventListener("click", function(){ if(activeArcBtn === btn){ stopAll(); return; } var t = btn.getAttribute("data-title") || ""; var b = btn.getAttribute("data-text") || ""; startSpeak((t ? t + ". " : "") + b, btn); }); });
+  document.querySelectorAll(".sec-nav-btn").forEach(function(b){ b.addEventListener("click", stopAll); });
+  window.addEventListener("beforeunload", stopAll);
+})();</script>
 </BaseLayout>
