@@ -841,3 +841,119 @@ table {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* === NEO-BRUTALIST EDITORIAL & PLAYFUL BENTO SKIN (VISUAL UPGRADE) === */
+body.page-grid {
+  background-color: #FAF8F0 !important;
+  background-image:
+    linear-gradient(to right, #E6E2D6 1px, transparent 1px),
+    linear-gradient(to bottom, #E6E2D6 1px, transparent 1px) !important;
+  background-size: 28px 28px !important;
+}
+body.page-grid header.sticky {
+  background-color: #FAF8F0 !important;
+  border-bottom: 2px solid #0B1220 !important;
+}
+body.theme-cobalt main > section:nth-child(2) {
+  background-color: #FAF8F0 !important;
+  background-image:
+    linear-gradient(to right, #EAE6DA 1px, transparent 1px),
+    linear-gradient(to bottom, #EAE6DA 1px, transparent 1px) !important;
+  background-size: 28px 28px !important;
+  border-top: 2.5px solid #0B1220 !important;
+}
+.neo-card, .grid-card, .card {
+  border: 2px solid #0B1220 !important;
+  box-shadow: 4px 4px 0 #0B1220 !important;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease !important;
+}
+.neo-card:hover, .meeting-tile:hover {
+  transform: translate(-2px, -2px) !important;
+  box-shadow: 6px 6px 0 #0B1220 !important;
+}
+body.theme-cobalt main > section:nth-child(2) .grid > .neo-card:nth-child(1) {
+  background: #FFFFFF !important;
+}
+body.theme-cobalt main > section:nth-child(2) .grid > .neo-card:nth-child(2) {
+  background: #FFF9DB !important;
+}
+body.theme-cobalt main > section:nth-child(2) .grid > .neo-card:nth-child(3) {
+  background: #FCE7F3 !important;
+}
+body.theme-cobalt main > section:nth-child(2) > div > div:nth-child(2) .grid > .neo-card:nth-child(1) {
+  background: #ECFCCB !important;
+}
+body.theme-cobalt main > section:nth-child(2) > div > div:nth-child(2) .grid > .neo-card:nth-child(2) {
+  background: #EEF2FF !important;
+}
+body.theme-cobalt main > section:nth-child(2) > div > div:nth-child(2) .grid > .neo-card:nth-child(3) {
+  background: #FFFFFF !important;
+}
+.mint-layer-card {
+  background: #FFFFFF !important;
+  border: 2px solid #0B1220 !important;
+  box-shadow: 6px 6px 0 #C8F550, 6px 6px 0 2px #0B1220 !important;
+}
+.btn-mint, .btn-primary, .btn-warm {
+  background: #C8F550 !important;
+  color: #0B1220 !important;
+  border: 2px solid #0B1220 !important;
+  box-shadow: 3px 3px 0 #0B1220 !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease !important;
+}
+.btn-mint:hover, .btn-primary:hover, .btn-warm:hover {
+  background: #FACC15 !important;
+  transform: translate(-1px, -1px) !important;
+  box-shadow: 4px 4px 0 #0B1220 !important;
+}
+.btn-mint:active, .btn-primary:active, .btn-outline:active, .btn-secondary:active, #open-drawer-btn:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0 #0B1220 !important;
+}
+.btn-outline, .btn-secondary {
+  border: 2px solid #0B1220 !important;
+  box-shadow: 2px 2px 0 #0B1220 !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease !important;
+}
+.btn-outline:hover, .btn-secondary:hover {
+  background: #FACC15 !important;
+  transform: translate(-1px, -1px) !important;
+  box-shadow: 3px 3px 0 #0B1220 !important;
+}
+.badge-violet {
+  background: #6366F1 !important;
+  color: #FFFFFF !important;
+  border: 1.5px solid #0B1220 !important;
+  box-shadow: 2px 2px 0 #0B1220 !important;
+}
+.badge-pink {
+  background: #F472B6 !important;
+  color: #0B1220 !important;
+  border: 1.5px solid #0B1220 !important;
+}
+.pill-badge-yellow, .badge-amber {
+  background: #FACC15 !important;
+  color: #0B1220 !important;
+  border: 1.5px solid #0B1220 !important;
+  box-shadow: 2px 2px 0 #0B1220 !important;
+}
+.hero-sharing-circle {
+  background: #FACC15 !important;
+  box-shadow: 4px 4px 0 #0B1220 !important;
+}
+.hero-sharing-circle:hover {
+  background: #C8F550 !important;
+  transform: translate(-2px, -2px) rotate(-3deg) !important;
+  box-shadow: 6px 6px 0 #0B1220 !important;
+}
+table thead tr {
+  background: #C8F550 !important;
+  border-bottom: 2px solid #0B1220 !important;
+}
+table th {
+  color: #0B1220 !important;
+  font-weight: 800 !important;
+}
+table tbody tr:hover {
+  background: #FFF9DB !important;
+}
