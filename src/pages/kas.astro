@@ -61,8 +61,8 @@ const accReqs = rReqs.data;
 const rawExtLogs = (rLogs1.data && rLogs1.data.length > 0) ? rLogs1.data : (rLogs2.data ?? []);
 const extLogs = rawExtLogs.filter((lg: any) => {
   const det = String(lg?.detail ?? "");
-  if (activeClassScope === "A") return det.includes("[KELAS A]") || (!det.includes("[KELAS B]") && !det.includes("[KELAS A]") && det.includes("[UMUM]"));
-  if (activeClassScope === "B") return det.includes("[KELAS B]") || (!det.includes("[KELAS A]") && !det.includes("[KELAS B]") && det.includes("[UMUM]"));
+  if (det.includes("[KELAS A]")) return activeClassScope === "A" || activeClassScope === "ALL";
+  if (det.includes("[KELAS B]")) return activeClassScope === "B" || activeClassScope === "ALL";
   return true;
 });
 const nowMs = Date.now();
