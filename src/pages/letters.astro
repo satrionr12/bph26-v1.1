@@ -53,7 +53,7 @@ if (Astro.request.method === 'POST') {
       const payloadAgd = { title, date_label: schedLabel, schedule_text: eventDate, location: location ? location : 'Kampus UIN Siber Syekh Nurjati Cirebon', description };
       let ins = await adminDb.from('agendas').insert(payloadAgd);
       if (ins.error) ins = await adminDb.from('agendas').insert({ title, date_label: schedLabel, schedule_text: eventDate, location: payloadAgd.location });
-      if (ins.error) { await supabase.from('letters').insert({ reference_number: `AGD-${eventDate}`, letter_type: 'agenda', subject: title, recipient: location ? location : '-', body_notes: `[${schedLabel}] ${description}`, status: 'selesai', requested_by: profile.id, handled_by: profile.id }); }
+      if (ins.error) { const fb = await adminDb.from('letters').insert({ reference_number: `AGD-${eventDate}`, letter_type: 'agenda', subject: title, recipient: location ? location : '-', body_notes: `[${schedLabel}] ${description}`, status: 'selesai', requested_by: profile.id, handled_by: profile.id }); if (fb.error) return Astro.redirect(`/letters?mode=agenda&err=${encodeURIComponent(ins.error.message + " | " + fb.error.message)}`); }
       return Astro.redirect('/letters?mode=agenda&msg=agenda_saved');
     }
   } else if (action === 'update_status' && perms.canManageLetters) {
@@ -68,9 +68,10 @@ const todayStr = new Date().toISOString().slice(0, 10);
 let logoProdiUrl = '';
 let logoAktUrl = '';
 try {
+  let readDb: any = supabase; try { readDb = createSupabaseAdminClient(); } catch {}
   const [lettersRes, agendasRes] = await Promise.all([
-    supabase.from('letters').select('*, requester:profiles!letters_requested_by_fkey(full_name)').order('created_at', { ascending: false }),
-    supabase.from('agendas').select('*').order('created_at', { ascending: false })
+    readDb.from('letters').select('*, requester:profiles!letters_requested_by_fkey(full_name)').order('created_at', { ascending: false }),
+    readDb.from('agendas').select('*').order('created_at', { ascending: false })
   ]);
   allLetters = Array.isArray(lettersRes?.data) ? lettersRes.data : [];
   const directAgd = (Array.isArray(agendasRes?.data) ? agendasRes.data : []).map((a: any) => {
@@ -120,7 +121,7 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
       {flashMsg === 'surat_saved' && 'Surat resmi berhasil disimpan ke arsip administrasi.'}
       {flashMsg === 'notulensi_saved' && 'Hasil notulensi berhasil disimpan ke arsip.'}
       {flashMsg === 'notulensi_published' && 'Hasil notulensi berhasil disimpan & diunggah ke Beranda Portal Mahasiswa!'}
-      {flashMsg === 'agenda_saved' && 'Agenda kegiatan berhasil ditambahkan dan tampil di Beranda.'}
+      {flashMsg === 'agenda_saved' && 'Agenda kegiatan berhasil ditambahkan dan tampil di Beranda.'} {(Astro.url.searchParams.get('err')) && (`Gagal menyimpan agenda: ${Astro.url.searchParams.get('err')}`)}
     </div>
   )}
   <nav class="sec-nav" aria-label="Mode Kerja Sekretaris">
