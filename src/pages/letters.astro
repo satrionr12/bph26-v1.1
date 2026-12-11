@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
 import { getAuthenticatedSession, ACCESS_COOKIE, REFRESH_COOKIE, getPermissions } from '@lib/auth';
-import { createSupabaseServerClient } from '@lib/supabase';
+import { createSupabaseServerClient, createSupabaseAdminClient } from '@lib/supabase';
 import { dispatchToAppsScript } from '@lib/apps-script';
 const { profile } = await getAuthenticatedSession(Astro.cookies);
 if (!profile) return Astro.redirect('/?auth_required=1');
@@ -49,7 +49,10 @@ if (Astro.request.method === 'POST') {
     if (title && eventDate) {
       const fmtD = new Date(eventDate + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
       const schedLabel = [fmtD, eventTime ? `Pukul ${eventTime} WIB` : ''].filter(Boolean).join(' - ');
-      const ins = await supabase.from('agendas').insert({ title, date_label: schedLabel, schedule_text: eventDate, location: location ? location : 'Kampus UIN Siber Syekh Nurjati Cirebon', description });
+      let adminDb: any = supabase; try { adminDb = createSupabaseAdminClient(); } catch {}
+      const payloadAgd = { title, date_label: schedLabel, schedule_text: eventDate, location: location ? location : 'Kampus UIN Siber Syekh Nurjati Cirebon', description };
+      let ins = await adminDb.from('agendas').insert(payloadAgd);
+      if (ins.error) ins = await adminDb.from('agendas').insert({ title, date_label: schedLabel, schedule_text: eventDate, location: payloadAgd.location });
       if (ins.error) { await supabase.from('letters').insert({ reference_number: `AGD-${eventDate}`, letter_type: 'agenda', subject: title, recipient: location ? location : '-', body_notes: `[${schedLabel}] ${description}`, status: 'selesai', requested_by: profile.id, handled_by: profile.id }); }
       return Astro.redirect('/letters?mode=agenda&msg=agenda_saved');
     }
@@ -70,11 +73,22 @@ try {
     supabase.from('agendas').select('*').order('created_at', { ascending: false })
   ]);
   allLetters = Array.isArray(lettersRes?.data) ? lettersRes.data : [];
-  rawAgendas = (Array.isArray(agendasRes?.data) ? agendasRes.data : []).map((a: any) => {
+  const directAgd = (Array.isArray(agendasRes?.data) ? agendasRes.data : []).map((a: any) => {
     const st = String(a?.schedule_text ?? '');
     const isoDate = st.length >= 10 && st[4] === '-' && st[7] === '-' ? st.slice(0, 10) : String(a?.created_at ?? todayStr).slice(0, 10);
     return { id: a.id, title: a.title ?? 'Agenda', date_label: a.date_label ?? isoDate, iso_date: isoDate, location: a.location ?? '-', description: a.description ?? a.summary ?? '' };
   });
+  const fallbackAgd = allLetters.filter((l: any) => l.letter_type === 'agenda').map((l: any) => {
+    const ref = String(l?.reference_number ?? '');
+    const refDate = ref.startsWith('AGD-') ? ref.slice(4, 14) : '';
+    const isoDate = refDate.length === 10 && refDate[4] === '-' ? refDate : String(l?.created_at ?? todayStr).slice(0, 10);
+    const rawNotes = String(l?.body_notes ?? '');
+    const brEnd = rawNotes.startsWith('[') ? rawNotes.indexOf(']') : -1;
+    const dLabel = brEnd > 0 ? rawNotes.slice(1, brEnd) : isoDate;
+    const descTxt = brEnd > 0 ? rawNotes.slice(brEnd + 1).trim() : rawNotes;
+    return { id: l.id, title: l.subject ?? 'Agenda', date_label: dLabel, iso_date: isoDate, location: l.recipient ?? '-', description: descTxt };
+  });
+  rawAgendas = [...directAgd, ...fallbackAgd].sort((a, b) => a.iso_date.localeCompare(b.iso_date));
 } catch (_) {}
 try {
   logoProdiUrl = supabase?.storage?.from('Branding')?.getPublicUrl('logoprodi.png')?.data?.publicUrl ?? '';
