@@ -206,7 +206,7 @@ if (_specificBphRoles.length === 1 && _specificBphRoles[0].toLowerCase().include
       {isKosma && (
         <div class="curved-slide grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
-            <span class="pill-badge-lime">KOSMA & KETUA ANGKATAN</span>
+            <span class="pill-badge-lime">SUARA ANGKATAN</span>
             <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
               Handling RUAS & Update Progress
             </h2>
@@ -236,14 +236,14 @@ if (_specificBphRoles.length === 1 && _specificBphRoles[0].toLowerCase().include
       {(isBendahara || isKosma) && (
         <div class="curved-slide grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
-            <span class="pill-badge-lime">{isBendahara ? "BPH BENDAHARA" : "PANTAUAN KOSMA"}</span>
+            <span class="pill-badge-lime">{isBendahara ? "BPH BENDAHARA" : "KEBENDAHARAAN"}</span>
             <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
               {isBendahara ? "Administrasi & Kas Kelas" : "Data & Transparansi Kas Kelas"}
             </h2>
             <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
               {isBendahara
                 ? "Catat pemasukan dan pengeluaran kas kelas/angkatan, periksa status iuran, serta unduh file laporan kas."
-                : "Pantau rekap pemasukan, pengeluaran, status iuran 19 mahasiswa kelasmu, serta unduh laporan kas (.csv)."}
+                : "pengolahan data kas terpadu"}
             </p>
           </div>
           <a href="/kas" class="btn-mint">{isBendahara ? "Kelola Kas Kelas →" : "Lihat Data Kas →"}</a>
@@ -253,15 +253,45 @@ if (_specificBphRoles.length === 1 && _specificBphRoles[0].toLowerCase().include
       {(isSekretaris || isKosma) && (
         <div class="curved-slide grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
-            <span class="pill-badge-lime">BPH SEKRETARIS</span>
+            <span class="pill-badge-lime">KESEKRETARISAN</span>
             <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
               Persuratan & Arsip Angkatan
             </h2>
             <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
-              Ajukan nomor surat resmi, kelola notulensi rapat, dan arsip dokumen administrasi angkatan.
+              Manajemen surat menyurat, Notulensi, Publikasi Agenda, dan Arsip.
             </p>
           </div>
           <a href="/letters" class="btn-mint">Buka Arsip Surat →</a>
+        </div>
+      )}
+
+      {(isPddRole || isKosma) && (
+        <div class="curved-slide grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <span class="pill-badge-yellow">PDD &amp; PUBLIKASI</span>
+            <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
+              Publikasi Artikel &amp; Redaksi
+            </h2>
+            <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
+              Tulis liputan kegiatan, dokumentasi, dan rilis artikel resmi Biophoriast yang terbit otomatis ke Homepage.
+            </p>
+          </div>
+          <a href="#panel-pdd" class="btn-mint">Buka Panel PDD →</a>
+        </div>
+      )}
+
+      {(isPjmkRole || isKosma) && (
+        <div class="curved-slide grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <span class="pill-badge-lime">PJMK &amp; AKADEMIK</span>
+            <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
+              Materi Kuliah, Jadwal &amp; Tugas
+            </h2>
+            <p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 1.25rem;">
+              Publikasi ringkasan pertemuan 1–14, pembaruan jadwal kelas, dan info tugas ke Learning Center.
+            </p>
+          </div>
+          <a href="#panel-pjmk" class="btn-mint">Buka Panel PJMK →</a>
         </div>
       )}
 
@@ -269,8 +299,8 @@ if (_specificBphRoles.length === 1 && _specificBphRoles[0].toLowerCase().include
   </div>
 </div>
 <div style="margin-top:1.5rem;display:grid;grid-template-columns:1fr;gap:1.5rem;">
-      {isPjmkRole && (
-        <div class="grid-card" style="grid-column:1 / -1;">
+      {(isPjmkRole || isKosma) && (
+        <div id="panel-pjmk" class="grid-card" style="grid-column:1 / -1;scroll-margin-top:6rem;">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:1rem;">
             <div>
               <span class="pill-badge-lime">PANEL KERJA PJMK & AKADEMIK • 38 MAHASISWA</span>
@@ -353,8 +383,8 @@ if (_specificBphRoles.length === 1 && _specificBphRoles[0].toLowerCase().include
         </div>
       )}
 
-      {isPddRole && (
-        <div class="grid-card" style="grid-column:1 / -1;">
+      {(isPddRole || isKosma) && (
+        <div id="panel-pdd" class="grid-card" style="grid-column:1 / -1;scroll-margin-top:6rem;">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:1rem;">
             <div>
               <span class="pill-badge-yellow">PANEL KERJA PDD • TERBIT KE HOMEPAGE</span>
