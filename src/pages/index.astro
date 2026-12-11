@@ -8,7 +8,7 @@ let readDb: any = supabase; try { readDb = createSupabaseAdminClient(); } catch 
 const [agendasRes, fallbackAgdRes, postsRes] = await Promise.all([
   readDb.from('agendas').select('*').order('created_at', { ascending: false }).limit(6),
   readDb.from('letters').select('*').eq('letter_type', 'agenda').order('created_at', { ascending: false }).limit(6),
-  readDb.from('posts').select('*').order('created_at', { ascending: false }).limit(3)
+  readDb.from('posts').select('*').or('author_role.ilike.%PDD%,author_role.ilike.%SEKRETARIS%').order('created_at', { ascending: false }).limit(3)
 ]);
 
 const fbAgendas = (fallbackAgdRes.data || []).map((l: any) => {
