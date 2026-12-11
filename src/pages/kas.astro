@@ -40,6 +40,16 @@ try { gateDb = createSupabaseAdminClient(); } catch {}
 const activeWeek = Number(Astro.url.searchParams.get('week') || '1');
 const targetWeeks = Math.min(16, Math.max(1, Number(Astro.url.searchParams.get("target_weeks") || "16")));
 
+try {
+  const { data: misRutin } = await gateDb.from("kas_transactions").select("id,amount,category,description,week_number").eq("tx_type", "income").ilike("category", "%Kas Rutin%").gt("amount", 5000).order("created_at", { ascending: false }).limit(10);
+  for (const m of (misRutin ?? [])) {
+    const dLow = String(m.description || "").toLowerCase();
+    if (!dLow.includes("minggu") && !dLow.includes("pelunasan")) {
+      const nextDesc = String(m.description || "").replace(/Kas Rutin(?: (Minggu ke-d+))?/g, "Kas Non-Rutin");
+      await gateDb.from("kas_transactions").update({ category: "Kas Non-Rutin", week_number: null, description: nextDesc }).eq("id", m.id);
+    }
+  }
+} catch {}
 const [rCtrl, rReqs, rLogs1, rLogs2] = await Promise.all([
   gateDb.from("kas_access_control").select("*").eq("id", "GLOBAL").maybeSingle(),
   gateDb.from("kas_access_requests").select("*").order("created_at", { ascending: false }).limit(20),
@@ -125,7 +135,7 @@ if (Astro.request.method === 'POST' && canManageKas) {
     const today = new Date().toISOString().slice(0, 10);
 
     const toggleOn = form.get("is_kas_rutin") === "on";
-    const isOverDefault = amount > (5000 * weeksCount);
+    const isOverDefault = amount > 5000;
     const isKasRutin = toggleOn && !isOverDefault;
     const incomeType = isKasRutin
       ? (rawIncomeType && rawIncomeType !== "Kas Non-Rutin" ? rawIncomeType : "Kas Rutin")
@@ -863,7 +873,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
       const defBase = Math.max(500, Number(cfgAmtElCheck?.value || 5000));
       const wkCnt = Math.max(1, Number(weeksCountInput?.value || 1));
       const curVal = Number(String(amtElCheck.value || "").replace(/[^0-9]/g, ""));
-      if (curVal > defBase * wkCnt) {
+      if (curVal > defBase) {
         rutinToggle.checked = false;
         syncRutinToggle();
       }
