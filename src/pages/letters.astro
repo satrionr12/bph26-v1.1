@@ -52,8 +52,15 @@ if (Astro.request.method === 'POST') {
       let adminDb: any = supabase; try { adminDb = createSupabaseAdminClient(); } catch {}
       const payloadAgd = { title, date_label: schedLabel, schedule_text: eventDate, location: location ? location : 'Kampus UIN Siber Syekh Nurjati Cirebon', description };
       let ins = await adminDb.from('agendas').insert(payloadAgd);
+      if (ins.error) ins = await supabase.from('agendas').insert(payloadAgd);
       if (ins.error) ins = await adminDb.from('agendas').insert({ title, date_label: schedLabel, schedule_text: eventDate, location: payloadAgd.location });
-      if (ins.error) { const fb = await adminDb.from('letters').insert({ reference_number: `AGD-${eventDate}`, letter_type: 'agenda', subject: title, recipient: location ? location : '-', body_notes: `[${schedLabel}] ${description}`, status: 'selesai', requested_by: profile.id, handled_by: profile.id }); if (fb.error) return Astro.redirect(`/letters?mode=agenda&err=${encodeURIComponent(ins.error.message + " | " + fb.error.message)}`); }
+      if (ins.error) ins = await supabase.from('agendas').insert({ title, date_label: schedLabel, schedule_text: eventDate, location: payloadAgd.location });
+      if (ins.error) {
+        const fbPayload = { reference_number: `AGD-${eventDate}`, letter_type: 'agenda', subject: title, recipient: location ? location : '-', body_notes: `[${schedLabel}] ${description}`, status: 'selesai', requested_by: profile.id, handled_by: profile.id };
+        let fb = await adminDb.from('letters').insert(fbPayload);
+        if (fb.error) fb = await supabase.from('letters').insert(fbPayload);
+        if (fb.error) return Astro.redirect(`/letters?mode=agenda&err=${encodeURIComponent(ins.error.message + " | " + fb.error.message)}`);
+      }
       return Astro.redirect('/letters?mode=agenda&msg=agenda_saved');
     }
   } else if (action === 'update_status' && perms.canManageLetters) {
@@ -69,12 +76,15 @@ let logoProdiUrl = '';
 let logoAktUrl = '';
 try {
   let readDb: any = supabase; try { readDb = createSupabaseAdminClient(); } catch {}
-  const [lettersRes, agendasRes] = await Promise.all([
+  const [lettersRes, agendasRes, pubLettersRes, pubAgendasRes] = await Promise.all([
     readDb.from('letters').select('*, requester:profiles!letters_requested_by_fkey(full_name)').order('created_at', { ascending: false }),
-    readDb.from('agendas').select('*').order('created_at', { ascending: false })
+    readDb.from('agendas').select('*').order('created_at', { ascending: false }),
+    supabase.from('letters').select('*, requester:profiles!letters_requested_by_fkey(full_name)').order('created_at', { ascending: false }),
+    supabase.from('agendas').select('*').order('created_at', { ascending: false })
   ]);
-  allLetters = Array.isArray(lettersRes?.data) ? lettersRes.data : [];
-  const directAgd = (Array.isArray(agendasRes?.data) ? agendasRes.data : []).map((a: any) => {
+  allLetters = (Array.isArray(lettersRes?.data) && lettersRes.data.length > 0) ? lettersRes.data : (Array.isArray(pubLettersRes?.data) ? pubLettersRes.data : []);
+  const rawAgdList = (Array.isArray(agendasRes?.data) && agendasRes.data.length > 0) ? agendasRes.data : (Array.isArray(pubAgendasRes?.data) ? pubAgendasRes.data : []);
+  const directAgd = rawAgdList.map((a: any) => {
     const st = String(a?.schedule_text ?? '');
     const isoDate = st.length >= 10 && st[4] === '-' && st[7] === '-' ? st.slice(0, 10) : String(a?.created_at ?? todayStr).slice(0, 10);
     return { id: a.id, title: a.title ?? 'Agenda', date_label: a.date_label ?? isoDate, iso_date: isoDate, location: a.location ?? '-', description: a.description ?? a.summary ?? '' };
