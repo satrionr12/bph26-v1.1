@@ -556,7 +556,7 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
             {(extLogs ?? []).map((lg:any)=>{
               const rawDet = String(lg.detail ?? "");
               const partsDet = rawDet.split("|||");
-              const cleanSummary = partsDet[0].replace(/^[(KELAS [AB]|UMUM)]s*/, "");
+              const brEnd = partsDet[0].startsWith("[") ? partsDet[0].indexOf("]") : -1; const cleanSummary = brEnd > 0 ? partsDet[0].slice(brEnd + 1).trim() : partsDet[0];
               const stuItems = partsDet[1] ? partsDet[1].split(" | ").filter(Boolean) : [];
               return (
                 <details style="padding:.65rem .8rem;border:1.5px solid #CBD5E1;border-radius:.8rem;background:#F8FAFC;font-size:12px;">
