@@ -113,23 +113,29 @@ function formatTanggal(iso: string) {
 
 <BaseLayout title="Beranda Mahasiswa, Biophoriast Space" activeNav="dashboard" theme="grid">
   <section style="max-width:60rem;margin:0 auto;padding:2rem 1.25rem 5rem;text-align:left;">
-    <!-- Top Header -->
-    <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:1.5rem;">
-      <div>
-        <span class="pill-badge-lime">MAHASISWA • SEM 1</span>
-        <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:2rem;margin:0.5rem 0 0;color:#0B1220;">
-          Beranda
-        </h1>
+    <!-- Top Bento Header -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));border:2.5px solid #0B1220;border-radius:1.4rem;overflow:hidden;background:#FFFFFF;box-shadow:5px 5px 0 #0B1220;margin-bottom:1.5rem;">
+      <div style="padding:1.35rem 1.5rem;background:#FEF08A;border-right:2px solid #0B1220;display:flex;flex-direction:column;justify-content:space-between;gap:0.65rem;">
+        <div>
+          <span class="pill-badge-lime">MAHASISWA • GENESIS 2026</span>
+          <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.95rem;margin:0.45rem 0 0.2rem;color:#0B1220;line-height:1.05;">Beranda Mahasiswa</h1>
+          <p style="margin:0;font-size:12.5px;font-weight:700;color:#334155;">Halo, {profile.full_name || 'Mahasiswa'}! Bagikan diskusi kuliah &amp; info praktikum di sini.</p>
+        </div>
       </div>
-
-      <div style="display:flex;flex-wrap:wrap;gap:0.65rem;align-items:center;">
-        {canOpenLayanan && (
-          <a href="/layanan" class="btn-outline">Layanan & BPH</a>
-        )}
-        <a href="/akademik" class="btn-outline">Buka Learning Center →</a>
-        <form method="POST" action="/api/auth/logout" style="margin:0;">
-          <button type="submit" class="btn-danger">Keluar</button>
-        </form>
+      <div style="padding:1.35rem 1.5rem;background:#FFFFFF;display:flex;flex-direction:column;justify-content:space-between;gap:0.85rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+          <span style="font-size:11px;font-weight:800;padding:0.22rem 0.65rem;background:#6366F1;color:#FFFFFF;border:1.5px solid #0B1220;border-radius:999px;">COLLABORATE SMARTER</span>
+          <span style="font-weight:900;font-size:14px;color:#0B1220;">✦ ✦</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.55rem;align-items:center;">
+          {canOpenLayanan && (
+            <a href="/layanan" class="btn-outline">Layanan &amp; BPH</a>
+          )}
+          <a href="/akademik" class="btn-mint" style="padding:0.55rem 1rem;font-size:12px;">Buka Learning Center →</a>
+          <form method="POST" action="/api/auth/logout" style="margin:0;">
+            <button type="submit" class="btn-danger">Keluar</button>
+          </form>
+        </div>
       </div>
     </div>
 
