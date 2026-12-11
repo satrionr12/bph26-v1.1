@@ -957,3 +957,12 @@ table th {
 table tbody tr:hover {
   background: #FFF9DB !important;
 }
+
+/* === CURVED 3D PERSPECTIVE SWIPE SLIDER === */
+.curved-slider-wrap { position: relative; width: 100%; }
+.curved-slider { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; padding: 0.65rem 0.45rem 1rem; -webkit-overflow-scrolling: touch; scrollbar-width: none; perspective: 1000px; }
+.curved-slider::-webkit-scrollbar { display: none; }
+.curved-slide { flex: 0 0 clamp(255px, 76vw, 330px); scroll-snap-align: center; transform-style: preserve-3d; transition: transform 0.18s ease-out, box-shadow 0.18s ease-out; will-change: transform; }
+.curved-slider-nav { display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem; margin-bottom: 0.45rem; }
+.curved-nav-btn { width: 2rem; height: 2rem; border-radius: 999px; border: 2px solid #0B1220; background: #FFFFFF; color: #0B1220; font-weight: 900; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 2px 2px 0 #0B1220; cursor: pointer; }
+.curved-nav-btn:hover { background: #FACC15; }
