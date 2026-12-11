@@ -218,6 +218,15 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
     <div class="card" style="margin-bottom:1.5rem; border:2px solid #0B1220; border-radius:1.15rem;">
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.75rem;">
         <div><h2 style="margin:0; font-size:1.15rem; font-weight:900;">Notulensi Rapat Cepat (Live Messenger)</h2><small style="color:var(--muted);">Kirim kalimat-kalimat pendek selama rapat, lalu klik Satukan untuk menyusunnya menjadi paragraf dan poin utuh.</small></div>
+      </div>
+      <div id="ntl-tts-top-bar" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.55rem 0.8rem; margin-bottom:0.75rem; background:#FEFCE8; border:1.5px solid #0B1220; border-radius:0.85rem;">
+        <span style="font-size:12px; font-weight:800; color:#0B1220;">Pembaca Suara Notulensi (TTS Indonesia)</span>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem;">
+          <button type="button" id="btn-tts-main-play" class="btn btn-secondary" style="padding:0.32rem 0.75rem; font-size:11.5px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px; background:#FEF08A; color:#0B1220;">Dengarkan</button>
+          <button type="button" id="btn-tts-main-pause" class="btn btn-secondary" style="display:none; padding:0.32rem 0.7rem; font-size:11.5px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px; background:#E0F2FE; color:#0369A1;">Jeda</button>
+          <button type="button" id="btn-tts-main-stop" class="btn btn-secondary" style="display:none; padding:0.32rem 0.7rem; font-size:11.5px; font-weight:800; border:1.5px solid #B91C1C; border-radius:999px; background:#FEE2E2; color:#991B1B;">Stop</button>
+          <select id="sel-tts-main-rate" aria-label="Kecepatan Baca" style="width:auto; padding:0.28rem 0.5rem; font-size:11.5px; font-weight:800; border:1.5px solid #0B1220; border-radius:999px; background:#FFFFFF;"><option value="0.9">0.9x</option><option value="1" selected>1.0x</option><option value="1.25">1.25x</option></select>
+        </div>
         <button type="button" id="btn-clear-chat" class="btn btn-secondary" style="padding:0.32rem 0.7rem; font-size:11.5px; border:1.5px solid #CBD5E1; border-radius:999px;">Bersihkan Sesi</button>
       </div>
       <div style="margin-bottom:0.75rem;"><label for="ntl_meeting_title">Judul / Topik Pertemuan</label><input id="ntl_meeting_title" type="text" placeholder="Contoh: Rapat Koordinasi BPH & Evaluasi Kas" /></div>
@@ -488,22 +497,27 @@ const pastAgendas = rawAgendas.filter((a: any) => a.iso_date < todayStr);
 <script>(function(){function fitLetterPreview(){var vp=document.getElementById("letter-preview-viewport"),sh=document.getElementById("letter-print-sheet");if(!vp||!sh)return;var vw=vp.clientWidth;if(!vw)return;if(vw<720){var sc=vw/720;sh.style.transform="scale("+sc+")";vp.style.height=Math.ceil(sh.offsetHeight*sc)+"px";}else{sh.style.transform="none";sh.style.width="100%";vp.style.height="auto";}}window.addEventListener("resize",fitLetterPreview);document.addEventListener("click",function(){setTimeout(fitLetterPreview,40);});document.addEventListener("input",function(){setTimeout(fitLetterPreview,40);});setTimeout(fitLetterPreview,60);setTimeout(fitLetterPreview,350);})();</script>
 <script>(function(){
   var synth = window.speechSynthesis;
-  var playBtn = document.getElementById("btn-tts-draft-play");
-  var pauseBtn = document.getElementById("btn-tts-draft-pause");
-  var stopBtn = document.getElementById("btn-tts-draft-stop");
-  var rateSel = document.getElementById("sel-tts-rate");
+  var NL_CH = String.fromCharCode(10);
+  var playBtns = [document.getElementById("btn-tts-main-play"), document.getElementById("btn-tts-draft-play")].filter(Boolean);
+  var pauseBtns = [document.getElementById("btn-tts-main-pause"), document.getElementById("btn-tts-draft-pause")].filter(Boolean);
+  var stopBtns = [document.getElementById("btn-tts-main-stop"), document.getElementById("btn-tts-draft-stop")].filter(Boolean);
+  var rateSels = [document.getElementById("sel-tts-main-rate"), document.getElementById("sel-tts-rate")].filter(Boolean);
   var ta = document.getElementById("ntl-compiled-textarea");
+  var feed = document.getElementById("ntl-chat-feed");
   var titleInp = document.getElementById("ntl_meeting_title");
   var activeArcBtn = null;
   var queue = [], idx = 0, playing = false;
+  function getRate(){ return Number(rateSels[0] ? rateSels[0].value : 1) || 1; }
+  rateSels.forEach(function(sel){ sel.addEventListener("change", function(){ rateSels.forEach(function(o){ o.value = sel.value; }); }); });
   function pickIdVoice(){ if(!synth) return null; var vs = synth.getVoices() || []; return vs.find(function(v){ return (v.lang || "").toLowerCase().indexOf("id") === 0; }) || vs.find(function(v){ return (v.name || "").toLowerCase().indexOf("indonesia") !== -1; }) || null; }
-  function resetUi(){ playing = false; queue = []; idx = 0; if(playBtn){ playBtn.style.display = "inline-flex"; playBtn.textContent = "Dengarkan"; } if(pauseBtn){ pauseBtn.style.display = "none"; pauseBtn.textContent = "Jeda"; } if(stopBtn){ stopBtn.style.display = "none"; } if(activeArcBtn){ activeArcBtn.textContent = "Dengarkan"; activeArcBtn.style.background = "#FEF9C3"; activeArcBtn = null; } }
+  function resetUi(){ playing = false; queue = []; idx = 0; playBtns.forEach(function(b){ b.style.display = "inline-flex"; b.textContent = "Dengarkan"; }); pauseBtns.forEach(function(b){ b.style.display = "none"; b.textContent = "Jeda"; }); stopBtns.forEach(function(b){ b.style.display = "none"; }); if(activeArcBtn){ activeArcBtn.textContent = "Dengarkan"; activeArcBtn.style.background = "#FEF9C3"; activeArcBtn = null; } }
   function stopAll(){ if(synth){ try{ synth.cancel(); }catch(e){} } resetUi(); }
-  function speakNext(){ if(!playing || idx >= queue.length){ resetUi(); return; } var u = new SpeechSynthesisUtterance(queue[idx]); u.lang = "id-ID"; var v = pickIdVoice(); if(v) u.voice = v; u.rate = Number(rateSel ? rateSel.value : 1) || 1; u.onend = function(){ idx++; speakNext(); }; u.onerror = function(){ resetUi(); }; synth.speak(u); }
-  function startSpeak(rawText, arcBtn){ if(!synth){ alert("Browser ini belum mendukung fitur pembaca suara."); return; } stopAll(); var clean = String(rawText || "").split(NL).join(". ").replace(/[#*_`>-]+/g, " ").replace(/  +/g, " ").trim(); if(!clean){ alert("Teks notulensi masih kosong."); return; } var parts = clean.split(". ").map(function(p){ return p.trim(); }).filter(Boolean); queue = parts.length ? parts : [clean]; idx = 0; playing = true; if(arcBtn){ activeArcBtn = arcBtn; arcBtn.textContent = "Stop Suara"; arcBtn.style.background = "#FEE2E2"; } else { if(playBtn) playBtn.style.display = "none"; if(pauseBtn) pauseBtn.style.display = "inline-flex"; if(stopBtn) stopBtn.style.display = "inline-flex"; } speakNext(); }
-  if(playBtn) playBtn.addEventListener("click", function(){ var head = titleInp && titleInp.value ? (titleInp.value + ". ") : ""; startSpeak(head + (ta ? ta.value : ""), null); });
-  if(pauseBtn) pauseBtn.addEventListener("click", function(){ if(!synth) return; if(synth.paused){ synth.resume(); pauseBtn.textContent = "Jeda"; } else if(synth.speaking){ synth.pause(); pauseBtn.textContent = "Lanjut"; } });
-  if(stopBtn) stopBtn.addEventListener("click", stopAll);
+  function speakNext(){ if(!playing || idx >= queue.length){ resetUi(); return; } var u = new SpeechSynthesisUtterance(queue[idx]); u.lang = "id-ID"; var v = pickIdVoice(); if(v) u.voice = v; u.rate = getRate(); u.onend = function(){ idx++; speakNext(); }; u.onerror = function(){ resetUi(); }; synth.speak(u); }
+  function startSpeak(rawText, arcBtn){ if(!synth){ alert("Browser ini belum mendukung fitur pembaca suara."); return; } stopAll(); var clean = String(rawText || "").split(NL_CH).join(". ").replace(/[#*_`>-]+/g, " ").replace(/  +/g, " ").trim(); if(!clean){ alert("Teks notulensi masih kosong. Tulis catatan rapat terlebih dahulu."); return; } var parts = clean.split(". ").map(function(p){ return p.trim(); }).filter(Boolean); queue = parts.length ? parts : [clean]; idx = 0; playing = true; if(arcBtn){ activeArcBtn = arcBtn; arcBtn.textContent = "Stop Suara"; arcBtn.style.background = "#FEE2E2"; } else { playBtns.forEach(function(b){ b.style.display = "none"; }); pauseBtns.forEach(function(b){ b.style.display = "inline-flex"; }); stopBtns.forEach(function(b){ b.style.display = "inline-flex"; }); } speakNext(); }
+  function getCurrentNotulensiText(){ var head = titleInp && titleInp.value ? (titleInp.value + ". ") : ""; if(ta && ta.value.trim()) return head + ta.value.trim(); if(feed){ var items = Array.from(feed.querySelectorAll(".chat-bubble")).map(function(el){ return (el.childNodes[0] ? el.childNodes[0].textContent : el.textContent || "").trim(); }).filter(Boolean); if(items.length) return head + items.join(". "); } return ""; }
+  playBtns.forEach(function(b){ b.addEventListener("click", function(){ startSpeak(getCurrentNotulensiText(), null); }); });
+  pauseBtns.forEach(function(b){ b.addEventListener("click", function(){ if(!synth) return; if(synth.paused){ synth.resume(); pauseBtns.forEach(function(p){ p.textContent = "Jeda"; }); } else if(synth.speaking){ synth.pause(); pauseBtns.forEach(function(p){ p.textContent = "Lanjut"; }); } }); });
+  stopBtns.forEach(function(b){ b.addEventListener("click", stopAll); });
   document.querySelectorAll(".btn-tts-archive").forEach(function(btn){ btn.addEventListener("click", function(){ if(activeArcBtn === btn){ stopAll(); return; } var t = btn.getAttribute("data-title") || ""; var b = btn.getAttribute("data-text") || ""; startSpeak((t ? t + ". " : "") + b, btn); }); });
   document.querySelectorAll(".sec-nav-btn").forEach(function(b){ b.addEventListener("click", stopAll); });
   window.addEventListener("beforeunload", stopAll);
