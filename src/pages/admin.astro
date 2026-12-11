@@ -200,9 +200,11 @@ if (_specificBphRoles.length === 1 && _specificBphRoles[0].toLowerCase().include
     </div>
 
     <!-- Grid Kartu Aksi Sesuai Divisi -->
-    <div style="margin-top:1.75rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.5rem;align-items:stretch;">
+    <div class="curved-slider-wrap" style="margin-top:1.75rem;">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.4rem;"><span class="pill-badge-yellow">GESER MENU WORKSPACE BPH ↔</span><div class="curved-slider-nav" style="margin:0;"><button type="button" class="curved-nav-btn" data-slider-dir="-1" aria-label="Geser Kiri">←</button><button type="button" class="curved-nav-btn" data-slider-dir="1" aria-label="Geser Kanan">→</button></div></div>
+  <div class="curved-slider">
       {isKosma && (
-        <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div class="curved-slide grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
             <span class="pill-badge-lime">KOSMA & KETUA ANGKATAN</span>
             <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
@@ -217,7 +219,7 @@ if (_specificBphRoles.length === 1 && _specificBphRoles[0].toLowerCase().include
       )}
 
       {isHumas && !isKosma && (
-        <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div class="curved-slide grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
             <span class="pill-badge-yellow">BPH HUMAS</span>
             <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
@@ -232,7 +234,7 @@ if (_specificBphRoles.length === 1 && _specificBphRoles[0].toLowerCase().include
       )}
 
       {(isBendahara || isKosma) && (
-        <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div class="curved-slide grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
             <span class="pill-badge-lime">{isBendahara ? "BPH BENDAHARA" : "PANTAUAN KOSMA"}</span>
             <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
@@ -249,7 +251,7 @@ if (_specificBphRoles.length === 1 && _specificBphRoles[0].toLowerCase().include
       )}
 
       {(isSekretaris || isKosma) && (
-        <div class="grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div class="curved-slide grid-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div>
             <span class="pill-badge-lime">BPH SEKRETARIS</span>
             <h2 style="font-size:1.15rem;font-weight:800;margin:0.8rem 0 0.45rem;">
@@ -264,6 +266,9 @@ if (_specificBphRoles.length === 1 && _specificBphRoles[0].toLowerCase().include
       )}
 
       
+  </div>
+</div>
+<div style="margin-top:1.5rem;display:grid;grid-template-columns:1fr;gap:1.5rem;">
       {isPjmkRole && (
         <div class="grid-card" style="grid-column:1 / -1;">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:1rem;">
