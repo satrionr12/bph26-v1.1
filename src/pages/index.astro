@@ -47,9 +47,13 @@ function formatDate(iso: string) {
     .bento-code-float { position: relative; width: 100%; max-width: 21rem; margin-top: -1.4rem; margin-left: auto; background: #6366F1; color: #FFFFFF; border: 2.5px solid #0B1220; border-radius: 0.9rem; padding: 0.9rem 1.05rem; font-family: monospace; font-size: 12px; line-height: 1.55; box-shadow: 5px 5px 0 #0B1220; }
     .bento-ribbon { display: grid; grid-template-columns: 200px 1fr; border-bottom: 2.5px solid #0B1220; background: #FFFFFF; }
     .bento-ribbon-lead { background: #6366F1; color: #FFFFFF; padding: 1.25rem 1.35rem; border-right: 2.5px solid #0B1220; display: flex; flex-direction: column; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 800; font-size: 1.15rem; line-height: 1.15; }
-    .bento-ribbon-cell { flex: 0 0 155px; scroll-snap-align: center; padding: 0.95rem 0.75rem; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.4rem; border: 2px solid #0B1220; border-radius: 0.85rem; background: #FAF8F0; box-shadow: 3px 3px 0 #0B1220; font-weight: 800; font-size: 12px; color: #0B1220; transition: background 0.14s ease, transform 0.18s ease; }
-    .bento-ribbon-cell:hover { background: #FEF08A; }
-    .bento-ribbon-badge { width: 2.25rem; height: 2.25rem; border-radius: 0.6rem; border: 2px solid #0B1220; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 12px; box-shadow: 2px 2px 0 #0B1220; }
+    .explore-folder-card { flex: 0 0 215px; scroll-snap-align: center; position: relative; padding-top: 1.15rem; display: block; text-decoration: none; color: #0B1220; }
+    .explore-folder-tab { position: absolute; top: 0; left: 0; width: 46%; height: 1.35rem; border: 2px solid #0B1220; border-bottom: none; border-radius: 0.7rem 0.7rem 0 0; display: flex; align-items: center; padding: 0 0.55rem; font-family: 'Space Grotesk', monospace; font-size: 10px; font-weight: 900; letter-spacing: 0.04em; }
+    .explore-folder-body { position: relative; border: 2px solid #0B1220; border-radius: 0 1rem 1rem 1rem; padding: 0.95rem 1rem 0.9rem; box-shadow: 4px 4px 0 #0B1220; min-height: 112px; display: flex; flex-direction: column; justify-content: space-between; transition: background 0.14s ease, box-shadow 0.14s ease; }
+    .explore-folder-card:hover .explore-folder-body { box-shadow: 6px 6px 0 #0B1220; filter: brightness(1.03); }
+    .explore-folder-strip { width: 44%; height: 5px; margin-left: auto; border-radius: 999px; background: rgba(11, 18, 32, 0.22); margin-bottom: 0.55rem; }
+    .explore-folder-title { font-family: 'Space Grotesk', sans-serif; font-weight: 800; font-size: 14.5px; line-height: 1.2; color: #0B1220; }
+    .explore-folder-sub { font-size: 11px; font-weight: 700; color: #1E293B; margin-top: 0.25rem; line-height: 1.35; }
     .bento-main-split { display: grid; grid-template-columns: 1.35fr 0.85fr; border-bottom: 2.5px solid #0B1220; }
     .bento-col-posts { min-width: 0; padding: clamp(1.35rem, 2.8vw, 2.1rem); background: #FFFFFF; border-right: 2.5px solid #0B1220; display: flex; flex-direction: column; gap: 0.85rem; }
     .bento-col-agendas { min-width: 0; padding: clamp(1.35rem, 2.8vw, 2.1rem); background: #C8F550; display: flex; flex-direction: column; justify-content: space-between; gap: 0.85rem; }
@@ -123,15 +127,49 @@ function formatDate(iso: string) {
         <div class="bento-ribbon-lead">
           <span>EXPLORE</span>
           <span style="color:#C8F550;">SPACE →</span>
-          <span style="font-size:10.5px;font-weight:700;color:#E0E7FF;margin-top:0.35rem;">Geser kartu layanan ↔</span>
+          <span style="font-size:10.5px;font-weight:700;color:#E0E7FF;margin-top:0.35rem;">Geser folder menu ↔</span>
         </div>
-        <div style="padding:0.65rem 0.9rem;min-width:0;">
+        <div class="curved-slider-wrap" style="padding:0.75rem 1rem;min-width:0;background:#FAF8F0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.35rem;">
+            <span class="pill-badge-lime">DIREKTORI LAYANAN &amp; AKADEMIK</span>
+            <div class="curved-slider-nav" style="margin:0;"><button type="button" class="curved-nav-btn" data-slider-dir="-1" aria-label="Geser Kiri">←</button><button type="button" class="curved-nav-btn" data-slider-dir="1" aria-label="Geser Kanan">→</button></div>
+          </div>
           <div class="curved-slider">
-            <a href="/akademik" class="curved-slide bento-ribbon-cell"><span class="bento-ribbon-badge" style="background:#C8F550;">LC</span><span>Learning Center</span></a>
-            <a href="/akademik?tab=bank-materi" class="curved-slide bento-ribbon-cell"><span class="bento-ribbon-badge" style="background:#FACC15;">BM</span><span>Bank Materi</span></a>
-            <a href="/akademik?tab=bank-soal" class="curved-slide bento-ribbon-cell"><span class="bento-ribbon-badge" style="background:#FBCFE8;">BS</span><span>Bank Soal</span></a>
-            <a href="/tradeoff-mk" class="curved-slide bento-ribbon-cell"><span class="bento-ribbon-badge" style="background:#A5F3FC;">TO</span><span>Trade-Off MK</span></a>
-            <a href="/vlab" class="curved-slide bento-ribbon-cell"><span class="bento-ribbon-badge" style="background:#E0E7FF;">VL</span><span>V-Lab Soon</span></a>
+            <a href="/akademik" class="curved-slide explore-folder-card">
+              <span class="explore-folder-tab" style="background:#C8F550;">FOLDER 01</span>
+              <div class="explore-folder-body" style="background:#ECFCCB;">
+                <div class="explore-folder-strip"></div>
+                <div><div class="explore-folder-title">Learning Center</div><div class="explore-folder-sub">Modul 14 pertemuan mata kuliah</div></div>
+              </div>
+            </a>
+            <a href="/akademik?tab=bank-materi" class="curved-slide explore-folder-card">
+              <span class="explore-folder-tab" style="background:#FACC15;">FOLDER 02</span>
+              <div class="explore-folder-body" style="background:#FEF9C3;">
+                <div class="explore-folder-strip"></div>
+                <div><div class="explore-folder-title">Bank Materi</div><div class="explore-folder-sub">Slide, ringkasan &amp; diktat kuliah</div></div>
+              </div>
+            </a>
+            <a href="/akademik?tab=bank-soal" class="curved-slide explore-folder-card">
+              <span class="explore-folder-tab" style="background:#F472B6;color:#FFFFFF;">FOLDER 03</span>
+              <div class="explore-folder-body" style="background:#FCE7F3;">
+                <div class="explore-folder-strip"></div>
+                <div><div class="explore-folder-title">Bank Soal</div><div class="explore-folder-sub">Arsip evaluasi &amp; latihan ujian</div></div>
+              </div>
+            </a>
+            <a href="/tradeoff-mk" class="curved-slide explore-folder-card">
+              <span class="explore-folder-tab" style="background:#38BDF8;">FOLDER 04</span>
+              <div class="explore-folder-body" style="background:#E0F2FE;">
+                <div class="explore-folder-strip"></div>
+                <div><div class="explore-folder-title">Trade-Off MK</div><div class="explore-folder-sub">Tukar skill &amp; peer learning</div></div>
+              </div>
+            </a>
+            <a href="/vlab" class="curved-slide explore-folder-card">
+              <span class="explore-folder-tab" style="background:#6366F1;color:#FFFFFF;">FOLDER 05</span>
+              <div class="explore-folder-body" style="background:#EEF2FF;">
+                <div class="explore-folder-strip"></div>
+                <div><div class="explore-folder-title">V-Lab Soon</div><div class="explore-folder-sub">Simulasi praktikum bioteknologi</div></div>
+              </div>
+            </a>
           </div>
         </div>
       </div>
