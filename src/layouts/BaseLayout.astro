@@ -27,31 +27,12 @@ const isBphOrPjmk = Boolean(user && nonMemberRoles.length > 0);
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{title}</title>
-
-    <!-- PWA Configuration -->
-    <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#617CB1" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="Biophoriast" />
-    <link rel="apple-touch-icon" href="/pwa-192x192.png" />
-
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Space+Grotesk:wght@700;800&display=swap"
       rel="stylesheet"
     />
-
-    <script is:inline>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js').catch((err) => {
-            console.error('SW registration failed:', err);
-          });
-        });
-      }
-    </script>
   </head>
   <body data-is-guest={!user && !profile ? "1" : "0"} class={theme === 'grid' ? 'page-grid' : 'theme-cobalt'}>
     <header class="sticky">
@@ -470,5 +451,45 @@ const isBphOrPjmk = Boolean(user && nonMemberRoles.length > 0);
         }
       })();
     </script>
+<script is:inline>
+  (function(){
+    function updateCurvedSlider(track){
+      var rect = track.getBoundingClientRect();
+      var center = rect.left + rect.width / 2;
+      var slides = track.querySelectorAll(".curved-slide");
+      slides.forEach(function(sl){
+        var sRect = sl.getBoundingClientRect();
+        var sCenter = sRect.left + sRect.width / 2;
+        var norm = Math.max(-1.2, Math.min(1.2, (sCenter - center) / Math.max(rect.width * 0.55, 1)));
+        var rotY = (-norm * 14).toFixed(2);
+        var scale = (1 - Math.abs(norm) * 0.055).toFixed(3);
+        var transY = (Math.abs(norm) * 7).toFixed(1);
+        sl.style.transform = "perspective(950px) rotateY(" + rotY + "deg) scale(" + scale + ") translateY(" + transY + "px)";
+      });
+    }
+    function initCurvedSliders(){
+      document.querySelectorAll(".curved-slider").forEach(function(track){
+        if(track.dataset.curvedBound === "1") return;
+        track.dataset.curvedBound = "1";
+        updateCurvedSlider(track);
+        track.addEventListener("scroll", function(){ updateCurvedSlider(track); }, { passive: true });
+        window.addEventListener("resize", function(){ updateCurvedSlider(track); });
+      });
+      document.querySelectorAll("[data-slider-dir]").forEach(function(btn){
+        if(btn.dataset.navBound === "1") return;
+        btn.dataset.navBound = "1";
+        btn.addEventListener("click", function(){
+          var wrap = btn.closest(".curved-slider-wrap");
+          var track = wrap ? wrap.querySelector(".curved-slider") : null;
+          if(!track) return;
+          var dir = Number(btn.getAttribute("data-slider-dir")) || 1;
+          track.scrollBy({ left: dir * 280, behavior: "smooth" });
+        });
+      });
+    }
+    document.addEventListener("DOMContentLoaded", initCurvedSliders);
+    setTimeout(initCurvedSliders, 120);
+  })();
+</script>
 </body>
 </html>
