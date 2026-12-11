@@ -58,7 +58,13 @@ const [rCtrl, rReqs, rLogs1, rLogs2] = await Promise.all([
 ]);
 const accCtrl = rCtrl.data;
 const accReqs = rReqs.data;
-const extLogs = (rLogs1.data && rLogs1.data.length > 0) ? rLogs1.data : (rLogs2.data ?? []);
+const rawExtLogs = (rLogs1.data && rLogs1.data.length > 0) ? rLogs1.data : (rLogs2.data ?? []);
+const extLogs = rawExtLogs.filter((lg: any) => {
+  const det = String(lg?.detail ?? "");
+  if (activeClassScope === "A") return det.includes("[KELAS A]") || (!det.includes("[KELAS B]") && !det.includes("[KELAS A]") && det.includes("[UMUM]"));
+  if (activeClassScope === "B") return det.includes("[KELAS B]") || (!det.includes("[KELAS A]") && !det.includes("[KELAS B]") && det.includes("[UMUM]"));
+  return true;
+});
 const nowMs = Date.now();
 const fastTrackOn = Boolean(accCtrl?.fast_track);
 const verifiedKeyCookie = String(Astro.cookies.get("kas_ext_key")?.value || "").trim();
@@ -114,9 +120,37 @@ if (Astro.request.method === 'POST' && canManageKas) {
     const logForm = await Astro.request.clone().formData();
     const logAct = String(logForm.get("action") ?? "");
     if (logAct && !["request_kas_access","verify_kas_key","toggle_fast_track","approve_kas_access","revoke_kas_access"].includes(logAct)) {
-      const desc = String(logForm.get("description") || logForm.get("category") || logForm.get("tx_id") || logForm.get("student_id") || "").trim();
+      const sIds: string[] = [];
+      const oneSid = String(logForm.get("student_id") ?? "").trim();
+      if (oneSid) sIds.push(oneSid);
+      const multiSid = String(logForm.get("student_ids") ?? "").trim();
+      if (multiSid) multiSid.split(",").map(x=>x.trim()).filter(Boolean).forEach(x=>{ if(!sIds.includes(x)) sIds.push(x); });
+      const txIdLog = String(logForm.get("tx_id") ?? "").trim();
+      let txNote = "";
+      if (txIdLog) {
+        const { data: txInf } = await gateDb.from("kas_transactions").select("student_id,category,amount,description").eq("id", txIdLog).maybeSingle();
+        if (txInf?.student_id && !sIds.includes(String(txInf.student_id))) sIds.push(String(txInf.student_id));
+        if (txInf) txNote = `${txInf.category || "Transaksi"} · Rp ${Number(txInf.amount || 0).toLocaleString("id-ID")}`;
+      }
+      let stuNames: string[] = [];
+      let detectedClass = activeClassScope === "A" || activeClassScope === "B" ? activeClassScope : "";
+      if (sIds.length > 0) {
+        const { data: stList } = await gateDb.from("profiles").select("id,full_name,nim,class_name").in("id", sIds);
+        for (const st of (stList ?? [])) {
+          stuNames.push(`${st.full_name} (${st.nim || "-"})`);
+          const cn = String(st.class_name || "").toUpperCase();
+          if (!detectedClass) { if (cn.includes("B")) detectedClass = "B"; else if (cn.includes("A")) detectedClass = "A"; }
+        }
+      }
+      const scopeTag = detectedClass ? `[KELAS ${detectedClass}]` : "[UMUM]";
+      const actLabels: Record<string,string> = { kas_masuk: "Input Kas Masuk", kas_keluar: "Input Kas Keluar", toggle_status: "Ubah Ceklis Mingguan", bulk_edit_checklist: "Edit Massal Ceklis Mingguan", lunasi_sisa_semester: "Pelunasan Sisa Semester", soft_delete_tx: "Hapus ke Sampah", restore_tx: "Pulihkan Transaksi", purge_tx: "Hapus Permanen", tutup_buku_semester: "Tutup Buku Semester" };
+      const readableAct = actLabels[logAct] || logAct;
+      const rawDesc = String(logForm.get("description") || logForm.get("category") || txNote || "").trim();
       const amt = logForm.get("amount") ? ` · Rp ${Number(logForm.get("amount")).toLocaleString("id-ID")}` : "";
-      const logRow = { actor_id: profile.id, actor_name: profile.full_name || "Pengurus", actor_role: externalRoleLabel, action_type: logAct, detail: `${logAct}${desc ? " (" + desc + ")" : ""}${amt}` };
+      const wkInfo = logForm.get("week_number") ? ` · Minggu ke-${logForm.get("week_number")}` : (logForm.get("weeks") ? ` · Minggu ${logForm.get("weeks")}` : "");
+      const summaryPart = `${scopeTag} ${readableAct}${rawDesc ? " (" + rawDesc + ")" : ""}${wkInfo}${amt}`;
+      const studentsPart = stuNames.length > 0 ? stuNames.join(" | ") : "Transaksi umum kelas (non-individu)";
+      const logRow = { actor_id: profile.id, actor_name: profile.full_name || "Pengurus", actor_role: externalRoleLabel, action_type: logAct, detail: `${summaryPart}|||${studentsPart}` };
       const lIns = await gateDb.from("kas_external_logs").insert(logRow);
       if (lIns.error) await supabase.from("kas_external_logs").insert(logRow);
     }
@@ -518,16 +552,35 @@ const studentsWithArrears = studentAuditList.filter((x: any) => x.unpaid.length 
         {(extLogs ?? []).length === 0 ? (
           <p style="font-size:13px;color:#64748B;margin:0;">Belum ada perubahan data yang dilakukan oleh akun Ketua Angkatan maupun Kosma.</p>
         ) : (
-          <div style="display:flex;flex-direction:column;gap:.45rem;">
+          <div style="display:flex;flex-direction:column;gap:.5rem;">
             {(extLogs ?? []).map((lg:any)=>{
+              const rawDet = String(lg.detail ?? "");
+              const partsDet = rawDet.split("|||");
+              const cleanSummary = partsDet[0].replace(/^[(KELAS [AB]|UMUM)]s*/, "");
+              const stuItems = partsDet[1] ? partsDet[1].split(" | ").filter(Boolean) : [];
               return (
-                <div style="padding:.6rem .75rem;border:1.5px solid #CBD5E1;border-radius:.75rem;background:#F8FAFC;font-size:12px;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.2rem;">
-                    <div><strong>{lg.actor_name}</strong> <span style="padding:.1rem .45rem;font-size:10.5px;font-weight:800;border-radius:999px;background:#DBEAFE;color:#1E40AF;border:1px solid #93C5FD;">{lg.actor_role}</span></div>
-                    <small style="color:#64748B;">{new Date(lg.created_at).toLocaleString("id-ID")}</small>
+                <details style="padding:.65rem .8rem;border:1.5px solid #CBD5E1;border-radius:.8rem;background:#F8FAFC;font-size:12px;">
+                  <summary style="cursor:pointer;list-style:none;outline:none;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.22rem;flex-wrap:wrap;">
+                      <div><strong>{lg.actor_name}</strong> <span style="padding:.1rem .45rem;font-size:10.5px;font-weight:800;border-radius:999px;background:#DBEAFE;color:#1E40AF;border:1px solid #93C5FD;">{lg.actor_role}</span></div>
+                      <small style="color:#64748B;">{new Date(lg.created_at).toLocaleString("id-ID")}</small>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;color:#1E293B;font-weight:600;">
+                      <span>{cleanSummary}</span>
+                      <span style="font-size:11px;font-weight:800;color:#0284C7;white-space:nowrap;">▾ Detail Mahasiswa</span>
+                    </div>
+                  </summary>
+                  <div style="margin-top:.55rem;padding-top:.5rem;border-top:1px dashed #CBD5E1;background:#FFFFFF;border-radius:.55rem;padding:.55rem .7rem;">
+                    <div style="font-size:11px;font-weight:800;color:#475569;margin-bottom:.25rem;">Mahasiswa yang Datanya Ditambah / Diubah:</div>
+                    {stuItems.length > 0 ? (
+                      <ul style="margin:0;padding-left:1.1rem;color:#0B1220;font-weight:700;line-height:1.55;">
+                        {stuItems.map((stName:string)=>(<li>{stName}</li>))}
+                      </ul>
+                    ) : (
+                      <div style="color:#64748B;font-style:italic;">Log lama sebelum pembaruan detail mahasiswa atau transaksi non-individu.</div>
+                    )}
                   </div>
-                  <div style="color:#1E293B;font-weight:600;">{lg.detail}</div>
-                </div>
+                </details>
               );
             })}
           </div>
