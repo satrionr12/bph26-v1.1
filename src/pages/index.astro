@@ -14,7 +14,14 @@ const [agendasRes, fallbackAgdRes, postsRes] = await Promise.all([
 const fbAgendas = (fallbackAgdRes.data || []).map((l: any) => {
   const rawNotes = String(l?.body_notes ?? '');
   const brEnd = rawNotes.startsWith('[') ? rawNotes.indexOf(']') : -1;
-  return { id: l.id, title: l.subject ?? 'Agenda', date_label: brEnd > 0 ? rawNotes.slice(1, brEnd) : String(l?.reference_number ?? '').replace('AGD-', ''), location: l.recipient !== '-' ? l.recipient : '', description: brEnd > 0 ? rawNotes.slice(brEnd + 1).trim() : rawNotes, created_at: l.created_at };
+  return {
+    id: l.id,
+    title: l.subject ?? 'Agenda',
+    date_label: brEnd > 0 ? rawNotes.slice(1, brEnd) : String(l?.reference_number ?? '').replace('AGD-', ''),
+    location: l.recipient !== '-' ? l.recipient : '',
+    description: brEnd > 0 ? rawNotes.slice(brEnd + 1).trim() : rawNotes,
+    created_at: l.created_at
+  };
 });
 const agendas = [...(agendasRes.data || []), ...fbAgendas].slice(0, 3);
 const posts = postsRes.data || [];
@@ -30,24 +37,21 @@ function formatDate(iso: string) {
     .bento-shell { max-width: 80rem; margin: 0 auto; padding: 1.5rem 1.25rem 4.5rem; }
     .bento-frame { border: 2.5px solid #0B1220; border-radius: 1.5rem; overflow: hidden; background: #FFFFFF; box-shadow: 6px 6px 0 #0B1220; }
     .bento-hero-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; border-bottom: 2.5px solid #0B1220; }
-    .bento-hero-left { padding: clamp(1.5rem, 3.5vw, 2.75rem); background-color: #FAF8F0; background-image: linear-gradient(to right, #E2DDD0 1px, transparent 1px), linear-gradient(to bottom, #E2DDD0 1px, transparent 1px); background-size: 24px 24px; border-right: 2.5px solid #0B1220; display: flex; flex-direction: column; justify-content: space-between; gap: 1.35rem; }
+    .bento-hero-left { padding: clamp(1.5rem, 3.5vw, 2.75rem); background-color: #FAF8F0; background-image: linear-gradient(to right, #E2DDD0 1px, transparent 1px), linear-gradient(to bottom, #E2DDD0 1px, transparent 1px); background-size: 24px 24px; border-right: 2.5px solid #0B1220; display: flex; flex-direction: column; justify-content: center; gap: 1.25rem; }
     .bento-hero-right { position: relative; padding: clamp(1.5rem, 3vw, 2.25rem); background: #F472B6; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 360px; overflow: hidden; }
     .bento-tag-indigo { display: inline-flex; align-items: center; gap: 0.45rem; width: fit-content; padding: 0.35rem 0.85rem; background: #6366F1; color: #FFFFFF; border: 2px solid #0B1220; border-radius: 0.5rem; font-family: 'Space Grotesk', monospace; font-weight: 800; font-size: 11.5px; letter-spacing: 0.04em; box-shadow: 3px 3px 0 #0B1220; }
     .bento-mega-title { font-family: 'Space Grotesk', sans-serif; font-weight: 800; font-size: clamp(2.4rem, 5.4vw, 4.15rem); line-height: 0.96; letter-spacing: -0.04em; color: #0B1220; margin: 0.85rem 0 0.75rem; }
     .bento-subcopy { font-size: 14px; line-height: 1.65; color: #1E293B; max-width: 35rem; margin: 0; font-weight: 600; }
-    .bento-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; }
+    .bento-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.35rem; }
     .bento-btn-lime { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.7rem 1.25rem; background: #C8F550; color: #0B1220; border: 2px solid #0B1220; border-radius: 0.65rem; font-weight: 800; font-size: 12.5px; letter-spacing: 0.03em; box-shadow: 4px 4px 0 #0B1220; transition: transform 0.12s ease, box-shadow 0.12s ease; }
     .bento-btn-lime:hover { background: #FACC15; transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #0B1220; }
     .bento-btn-white { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.7rem 1.25rem; background: #FFFFFF; color: #0B1220; border: 2px solid #0B1220; border-radius: 0.65rem; font-weight: 800; font-size: 12.5px; letter-spacing: 0.03em; box-shadow: 4px 4px 0 #0B1220; transition: transform 0.12s ease, box-shadow 0.12s ease; }
     .bento-btn-white:hover { background: #FEF08A; transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #0B1220; }
-    .bento-icon-strip { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.4rem; }
-    .bento-icon-box { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.42rem 0.75rem; background: #FFFFFF; border: 2px solid #0B1220; border-radius: 0.55rem; font-size: 11.5px; font-weight: 800; color: #0B1220; box-shadow: 2.5px 2.5px 0 #0B1220; transition: transform 0.12s ease; }
-    .bento-icon-box:hover { background: #FACC15; transform: translate(-1px, -1px); }
     .bento-art-card { position: relative; width: 100%; max-width: 22rem; background: #FAF8F0; border: 2.5px solid #0B1220; border-radius: 1rem; padding: 1rem 1rem 2.2rem; box-shadow: 6px 6px 0 #0B1220; }
     .bento-code-float { position: relative; width: 100%; max-width: 21rem; margin-top: -1.4rem; margin-left: auto; background: #6366F1; color: #FFFFFF; border: 2.5px solid #0B1220; border-radius: 0.9rem; padding: 0.9rem 1.05rem; font-family: monospace; font-size: 12px; line-height: 1.55; box-shadow: 5px 5px 0 #0B1220; }
     .bento-ribbon { display: grid; grid-template-columns: 200px 1fr; border-bottom: 2.5px solid #0B1220; background: #FFFFFF; }
     .bento-ribbon-lead { background: #6366F1; color: #FFFFFF; padding: 1.25rem 1.35rem; border-right: 2.5px solid #0B1220; display: flex; flex-direction: column; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 800; font-size: 1.15rem; line-height: 1.15; }
-    .explore-folder-card { flex: 0 0 215px; scroll-snap-align: center; position: relative; padding-top: 1.15rem; display: block; text-decoration: none; color: #0B1220; }
+    .explore-folder-card { flex: 0 0 215px; scroll-snap-align: center; position: relative; padding-top: 1.15rem; display: block; text-decoration: none; color: #0B1220; text-align: left; }
     .explore-folder-tab { position: absolute; top: 0; left: 0; width: 46%; height: 1.35rem; border: 2px solid #0B1220; border-bottom: none; border-radius: 0.7rem 0.7rem 0 0; display: flex; align-items: center; padding: 0 0.55rem; font-family: 'Space Grotesk', monospace; font-size: 10px; font-weight: 900; letter-spacing: 0.04em; }
     .explore-folder-body { position: relative; border: 2px solid #0B1220; border-radius: 0 1rem 1rem 1rem; padding: 0.95rem 1rem 0.9rem; box-shadow: 4px 4px 0 #0B1220; min-height: 112px; display: flex; flex-direction: column; justify-content: space-between; transition: background 0.14s ease, box-shadow 0.14s ease; }
     .explore-folder-card:hover .explore-folder-body { box-shadow: 6px 6px 0 #0B1220; filter: brightness(1.03); }
@@ -70,34 +74,29 @@ function formatDate(iso: string) {
       .bento-ribbon-lead { border-right: none; border-bottom: 2.5px solid #0B1220; }
     }
   </style>
+
   <div class="bento-shell">
     <div class="bento-frame">
+      <!-- Hero Split -->
       <div class="bento-hero-grid">
         <div class="bento-hero-left">
           <div>
             <span class="bento-tag-indigo">✦ BIOPHORIAST • BIOTEKNOLOGI 2026</span>
             <h1 class="bento-mega-title">#GASS THE HANDLING</h1>
-            <p class="bento-subcopy">Ruang kolaborasi digital mahasiswa bioteknologi UIN Siber Syekh Nurjati; Virtual Lab, Online Learning, Workspace, dan masih banyak lagi, dalam satu ekosistem solid</p>
+            <p class="bento-subcopy">
+              Ruang kolaborasi digital mahasiswa bioteknologi UIN Siber Syekh Nurjati; Virtual Lab, Online Learning, Workspace, dan masih banyak lagi, dalam satu ekosistem solid
+            </p>
             <div class="bento-cta-row">
               <a href="/voice/sharing" class="bento-btn-lime">SHARING &amp; ASPIRASI ↗</a>
               <a href="/admin" class="bento-btn-white">WORKSPACE →</a>
             </div>
           </div>
-          <div>
-            <div style="font-size:10.5px;font-weight:800;letter-spacing:0.06em;color:#475569;margin-bottom:0.45rem;">AKSES CEPAT LAYANAN</div>
-            <div class="bento-icon-strip">
-              <a href="/voice/ruas" class="bento-icon-box">RUAS</a>
-              <a href="/voice/menfess" class="bento-icon-box">MENFESS</a>
-              <a href="/progress" class="bento-icon-box">TIKET</a>
-              <a href="/akademik" class="bento-icon-box">MATERI</a>
-              <a href="/login" class="bento-icon-box" style="background:#C8F550;">PORTAL</a>
-            </div>
-          </div>
         </div>
+
         <div class="bento-hero-right">
           <div class="bento-art-card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
-              <span style="font-size:10.5px;font-weight:800;padding:0.18rem 0.55rem;background:#FACC15;border:1.5px solid #0B1220;border-radius:999px;">BPH MANAGED BY THE TEAM</span>
+              <span style="font-size:10.5px;font-weight:800;padding:0.18rem 0.55rem;background:#FACC15;border:1.5px solid #0B1220;border-radius:999px;">MANAGED BY THE TEAM</span>
               <span style="font-weight:900;font-size:13px;">✦ ✦</span>
             </div>
             <svg viewBox="0 0 320 155" style="width:100%;height:auto;display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -123,6 +122,8 @@ function formatDate(iso: string) {
           </div>
         </div>
       </div>
+
+      <!-- Explore Space Folder Card Slider -->
       <div class="bento-ribbon">
         <div class="bento-ribbon-lead">
           <span>EXPLORE</span>
@@ -131,48 +132,150 @@ function formatDate(iso: string) {
         </div>
         <div class="curved-slider-wrap" style="padding:0.75rem 1rem;min-width:0;background:#FAF8F0;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.35rem;">
-            <span class="pill-badge-lime">DIREKTORI LAYANAN &amp; AKADEMIK</span>
-            <div class="curved-slider-nav" style="margin:0;"><button type="button" class="curved-nav-btn" data-slider-dir="-1" aria-label="Geser Kiri">←</button><button type="button" class="curved-nav-btn" data-slider-dir="1" aria-label="Geser Kanan">→</button></div>
+            <span class="pill-badge-lime" style="text-transform:uppercase;">SPACE YOU MAY NEED</span>
+            <div class="curved-slider-nav" style="margin:0;">
+              <button type="button" class="curved-nav-btn" data-slider-dir="-1" aria-label="Geser Kiri">←</button>
+              <button type="button" class="curved-nav-btn" data-slider-dir="1" aria-label="Geser Kanan">→</button>
+            </div>
           </div>
+
           <div class="curved-slider">
             <a href="/akademik" class="curved-slide explore-folder-card">
               <span class="explore-folder-tab" style="background:#C8F550;">FOLDER 01</span>
               <div class="explore-folder-body" style="background:#ECFCCB;">
                 <div class="explore-folder-strip"></div>
-                <div><div class="explore-folder-title">Learning Center</div><div class="explore-folder-sub">Modul 14 pertemuan mata kuliah</div></div>
+                <div>
+                  <div class="explore-folder-title">Learning Center</div>
+                  <div class="explore-folder-sub">Modul 14 pertemuan mata kuliah</div>
+                </div>
               </div>
             </a>
+
             <a href="/akademik?tab=bank-materi" class="curved-slide explore-folder-card">
               <span class="explore-folder-tab" style="background:#FACC15;">FOLDER 02</span>
               <div class="explore-folder-body" style="background:#FEF9C3;">
                 <div class="explore-folder-strip"></div>
-                <div><div class="explore-folder-title">Bank Materi</div><div class="explore-folder-sub">Slide, ringkasan &amp; diktat kuliah</div></div>
+                <div>
+                  <div class="explore-folder-title">Bank Materi</div>
+                  <div class="explore-folder-sub">Slide, ringkasan &amp; diktat kuliah</div>
+                </div>
               </div>
             </a>
+
             <a href="/akademik?tab=bank-soal" class="curved-slide explore-folder-card">
               <span class="explore-folder-tab" style="background:#F472B6;color:#FFFFFF;">FOLDER 03</span>
               <div class="explore-folder-body" style="background:#FCE7F3;">
                 <div class="explore-folder-strip"></div>
-                <div><div class="explore-folder-title">Bank Soal</div><div class="explore-folder-sub">Arsip evaluasi &amp; latihan ujian</div></div>
+                <div>
+                  <div class="explore-folder-title">Bank Soal</div>
+                  <div class="explore-folder-sub">Arsip evaluasi &amp; latihan ujian</div>
+                </div>
               </div>
             </a>
+
             <a href="/tradeoff-mk" class="curved-slide explore-folder-card">
               <span class="explore-folder-tab" style="background:#38BDF8;">FOLDER 04</span>
               <div class="explore-folder-body" style="background:#E0F2FE;">
                 <div class="explore-folder-strip"></div>
-                <div><div class="explore-folder-title">Trade-Off MK</div><div class="explore-folder-sub">Tukar skill &amp; peer learning</div></div>
+                <div>
+                  <div class="explore-folder-title">Trade-Off MK</div>
+                  <div class="explore-folder-sub">Tukar skill &amp; peer learning</div>
+                </div>
               </div>
             </a>
+
             <a href="/vlab" class="curved-slide explore-folder-card">
               <span class="explore-folder-tab" style="background:#6366F1;color:#FFFFFF;">FOLDER 05</span>
               <div class="explore-folder-body" style="background:#EEF2FF;">
                 <div class="explore-folder-strip"></div>
-                <div><div class="explore-folder-title">V-Lab Soon</div><div class="explore-folder-sub">Simulasi praktikum bioteknologi</div></div>
+                <div>
+                  <div class="explore-folder-title">V-Lab</div>
+                  <div class="explore-folder-sub">Simulasi praktikum bioteknologi</div>
+                </div>
+              </div>
+            </a>
+
+            <a href="/dashboard" class="curved-slide explore-folder-card">
+              <span class="explore-folder-tab" style="background:#C8F550;">FOLDER 06</span>
+              <div class="explore-folder-body" style="background:#ECFCCB;">
+                <div class="explore-folder-strip"></div>
+                <div>
+                  <div class="explore-folder-title">Buat Utas</div>
+                  <div class="explore-folder-sub">Bagikan diskusi &amp; info di beranda</div>
+                </div>
+              </div>
+            </a>
+
+            <a href="/messages" class="curved-slide explore-folder-card">
+              <span class="explore-folder-tab" style="background:#FACC15;">FOLDER 07</span>
+              <div class="explore-folder-body" style="background:#FEF9C3;">
+                <div class="explore-folder-strip"></div>
+                <div>
+                  <div class="explore-folder-title">Kirim Pesan</div>
+                  <div class="explore-folder-sub">Pesan langsung antar mahasiswa</div>
+                </div>
+              </div>
+            </a>
+
+            <a href="/admin#panel-pjmk" class="curved-slide explore-folder-card">
+              <span class="explore-folder-tab" style="background:#F472B6;color:#FFFFFF;">FOLDER 08</span>
+              <div class="explore-folder-body" style="background:#FCE7F3;">
+                <div class="explore-folder-strip"></div>
+                <div>
+                  <div class="explore-folder-title">Buat dan Kurasi Materi</div>
+                  <div class="explore-folder-sub">Panel publikasi PJMK &amp; Akademik</div>
+                </div>
+              </div>
+            </a>
+
+            <a href="#bioference" class="curved-slide explore-folder-card open-bioference-modal">
+              <span class="explore-folder-tab" style="background:#38BDF8;">FOLDER 09</span>
+              <div class="explore-folder-body" style="background:#E0F2FE;">
+                <div class="explore-folder-strip"></div>
+                <div>
+                  <div class="explore-folder-title">Bioference</div>
+                  <div class="explore-folder-sub">Ruang konferensi &amp; kelas daring</div>
+                </div>
+              </div>
+            </a>
+
+            <a href="/voice/ruas" class="curved-slide explore-folder-card">
+              <span class="explore-folder-tab" style="background:#6366F1;color:#FFFFFF;">FOLDER 10</span>
+              <div class="explore-folder-body" style="background:#EEF2FF;">
+                <div class="explore-folder-strip"></div>
+                <div>
+                  <div class="explore-folder-title">Voice</div>
+                  <div class="explore-folder-sub">Ruas, Menfess &amp; Sharing angkatan</div>
+                </div>
+              </div>
+            </a>
+
+            <a href="/progress" class="curved-slide explore-folder-card">
+              <span class="explore-folder-tab" style="background:#C8F550;">FOLDER 11</span>
+              <div class="explore-folder-body" style="background:#ECFCCB;">
+                <div class="explore-folder-strip"></div>
+                <div>
+                  <div class="explore-folder-title">Progress</div>
+                  <div class="explore-folder-sub">Lacak tindak lanjut tiket aspirasi</div>
+                </div>
+              </div>
+            </a>
+
+            <a href="/voice/sharing" class="curved-slide explore-folder-card">
+              <span class="explore-folder-tab" style="background:#FACC15;">FOLDER 12</span>
+              <div class="explore-folder-body" style="background:#FEF9C3;">
+                <div class="explore-folder-strip"></div>
+                <div>
+                  <div class="explore-folder-title">Ajukan Penambahan Fitur</div>
+                  <div class="explore-folder-sub">Usulkan fitur baru portal (login)</div>
+                </div>
               </div>
             </a>
           </div>
         </div>
       </div>
+
+      <!-- Bento Split: Publikasi Artikel PDD & Agenda Angkatan -->
       <div class="bento-main-split">
         <div class="bento-col-posts">
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
@@ -181,8 +284,7 @@ function formatDate(iso: string) {
               <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.55rem;margin:0.45rem 0 0;color:#0B1220;">3 Postingan Terbaru</h2>
             </div>
             <a href="/progress" class="bento-btn-white" style="padding:0.45rem 0.9rem;font-size:11.5px;">CEK PROGRESS TIKET →</a>
-          </div>
-          {posts.length === 0 ? (
+                {posts.length === 0 ? (
             <div class="bento-post-card" style="text-align:center;padding:2rem;">
               <p style="margin:0;font-weight:800;color:#0B1220;">Belum ada redaksi kegiatan angkatan</p>
               <p style="margin:0.35rem 0 0.9rem;font-size:13px;color:#475569;">Masuk ke portal untuk publikasikan artikel</p>
@@ -190,7 +292,10 @@ function formatDate(iso: string) {
             </div>
           ) : (
             <div class="curved-slider-wrap">
-              <div class="curved-slider-nav"><button type="button" class="curved-nav-btn" data-slider-dir="-1" aria-label="Geser Kiri">←</button><button type="button" class="curved-nav-btn" data-slider-dir="1" aria-label="Geser Kanan">→</button></div>
+              <div class="curved-slider-nav">
+                <button type="button" class="curved-nav-btn" data-slider-dir="-1" aria-label="Geser Kiri">←</button>
+                <button type="button" class="curved-nav-btn" data-slider-dir="1" aria-label="Geser Kanan">→</button>
+              </div>
               <div class="curved-slider">
                 {posts.map((post: any) => (
                   <article class="curved-slide bento-post-card">
@@ -212,16 +317,18 @@ function formatDate(iso: string) {
             </div>
           )}
         </div>
+
         <div class="bento-col-agendas">
           <div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.65rem;">
               <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.35rem;margin:0;color:#0B1220;">AGENDA ANGKATAN</h2>
               <span style="padding:0.2rem 0.6rem;background:#0B1220;color:#C8F550;border-radius:999px;font-size:10.5px;font-weight:800;">SWIPE</span>
             </div>
+
             {agendas.length === 0 ? (
               <div class="bento-agenda-tile">
                 <p style="margin:0;font-weight:800;font-size:13px;color:#0B1220;">Belum ada agenda terjadwal.</p>
-                <p style="margin:0.3rem 0 0;font-size:12px;color:#475569;">Jadwal rapat dan kegiatan resmi Sekretaris BPH muncul otomatis di sini.</p>
+                <p style="margin:0.3rem 0 0;font-size:12px;color:#475569;">Acara angkatan, agenda, dan publikasi kesekretarisan akan tertampil di sini</p>
               </div>
             ) : (
               <div class="curved-slider">
@@ -236,9 +343,12 @@ function formatDate(iso: string) {
               </div>
             )}
           </div>
+
           <a href="/admin" class="bento-btn-white" style="width:100%;justify-content:center;box-sizing:border-box;">WORKSPACE →</a>
         </div>
       </div>
+
+      <!-- Bottom Split -->
       <div class="bento-bottom-split">
         <div class="bento-bottom-info">
           <div>
@@ -251,6 +361,7 @@ function formatDate(iso: string) {
             <a href="/voice/sharing" class="bento-btn-lime">Kirim Sharing</a>
           </div>
         </div>
+
         <div class="bento-bottom-cta">
           <div style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:1.55rem;line-height:1.15;">LET&apos;S CONNECT...</div>
           <div><a href="/login" class="bento-btn-white">MASUK PORTAL MAHASISWA →</a></div>
