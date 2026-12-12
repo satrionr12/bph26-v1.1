@@ -1,122 +1,149 @@
 import type { AstroCookies } from 'astro';
 import { createSupabaseServerClient, createSupabaseAdminClient } from './supabase';
 
-export const SESSION_COOKIE_NAME = 'bph26_session';
-
-export interface UserProfile {
+export interface SessionProfile {
   id: string;
-  email: string;
+  row_no: number;
   username: string;
+  nim: string;
+  email: string;
   full_name: string;
-  nim?: string;
-  class_name?: string;
+  cohort: string;
+  system_role: 'student' | 'bph' | 'admin';
   roles: string[];
-  is_active?: boolean;
-  failed_attempts?: number;
+  bio: string;
+  pfp_url: string;
+  banner_url: string;
+  is_active: boolean;
+  must_change_credentials: boolean;
+  email_verified_at: string | null;
 }
 
-const HARDCODED_ROLE_OVERRIDES: Record<string, string[]> = {
-  '22': ['sekretaris'],
-  'naisyahavi': ['sekretaris'],
-  'naisyahavi fitriah putri': ['sekretaris'],
-};
+export const ACCESS_COOKIE = 'bp_access_token';
+export const REFRESH_COOKIE = 'bp_refresh_token';
+export const LOGIN_MODE_COOKIE = 'bp_login_mode';
 
-function enrichRoles(profile: any): string[] {
-  const baseRoles: string[] = Array.isArray(profile?.roles)
-    ? profile.roles.map((r: any) => String(r).trim()).filter(Boolean)
-    : [];
+function resolveEffectiveRoles(p: any): string[] {
+  const baseRoles: string[] = Array.isArray(p?.roles) ? [...p.roles] : ['Member'];
+  const nimStr = String(p?.nim ?? '').trim();
+  const unameStr = String(p?.username ?? '').trim().toLowerCase();
+  const nameStr = String(p?.full_name ?? '').trim().toLowerCase();
 
-  const nimStr = String(profile?.nim || '').trim();
-  const lastTwoNim = nimStr.length >= 2 ? nimStr.slice(-2) : nimStr;
-  const uname = String(profile?.username || '').toLowerCase().trim();
-  const fname = String(profile?.full_name || '').toLowerCase().trim();
+  const isNim22 = nimStr === '22' || nimStr.endsWith('22');
+  const isNaisyahavi = unameStr === '22' || nameStr.includes('naisyahavi');
 
-  const extra = new Set<string>(baseRoles);
-  for (const key of [lastTwoNim, uname, fname]) {
-    if (key && HARDCODED_ROLE_OVERRIDES[key]) {
-      for (const r of HARDCODED_ROLE_OVERRIDES[key]) {
-        const exists = Array.from(extra).some((x) => x.toLowerCase() === r.toLowerCase());
-        if (!exists) extra.add(r);
-      }
-    }
+  if ((isNim22 || isNaisyahavi) && !baseRoles.some((r) => String(r).toLowerCase().includes('sekretaris'))) {
+    const filtered = baseRoles.filter((r) => String(r).toLowerCase() !== 'member');
+    filtered.push('Sekretaris');
+    return filtered;
   }
 
-  if (extra.size === 0) extra.add('member');
-  return Array.from(extra);
+  return baseRoles;
+}
+
+export function hasRole(profile: SessionProfile | null | undefined, keyword: string): boolean {
+  if (!profile) return false;
+  const k = keyword.toLowerCase();
+  if (profile.roles.some((r) => r.toLowerCase().includes('ketua angkatan'))) return true;
+  return profile.roles.some((r) => r.toLowerCase().includes(k));
+}
+
+export function isBphOrAdmin(profile: SessionProfile | null | undefined): boolean {
+  if (!profile) return false;
+  return profile.roles.some((r) => r.toLowerCase() !== 'member');
+}
+
+export function getPermissions(profile: SessionProfile | null | undefined) {
+  const isKetua = Boolean(profile?.roles.some((r) => r.toLowerCase().includes('ketua angkatan')));
+  const isKosma = isKetua || hasRole(profile, 'kosma');
+  const isBendahara = isKetua || hasRole(profile, 'bendahara');
+  const isSekretaris = isKetua || hasRole(profile, 'sekretaris');
+  const isPdd = isKetua || hasRole(profile, 'pdd');
+  const isHumas = isKetua || hasRole(profile, 'humas');
+  const isPjmk = isKetua || hasRole(profile, 'pjmk');
+  const isKoorAkademik = isKetua || hasRole(profile, 'koor akademik');
+
+  return {
+    isKetua,
+    isKosma,
+    isBendahara,
+    isSekretaris,
+    isPdd,
+    isHumas,
+    isPjmk,
+    isKoorAkademik,
+    canWriteKas: isBendahara, // Kosma explicitly read-only on Kas
+    canViewKasDetail: isBendahara || isKosma,
+    canManageLetters: isSekretaris,
+    canWriteArticles: isPdd,
+    canCurateAkademik: isPjmk || isKoorAkademik,
+    canBookBioference: isPjmk,
+    canRecommendTradeoff: isKoorAkademik,
+    canViewVoiceRuas: isKetua,
+    canViewVoiceMenfess: isKetua || isPdd,
+    canViewVoiceSharing: isKetua || isHumas
+  };
 }
 
 export async function getAuthenticatedSession(cookies: AstroCookies): Promise<{
-  user: { id: string; email: string } | null;
-  profile: UserProfile | null;
+  user: { id: string; email?: string } | null;
+  profile: SessionProfile | null;
 }> {
-  const sessionToken = cookies.get(SESSION_COOKIE_NAME)?.value;
-  if (!sessionToken) {
+  const accessToken = cookies.get(ACCESS_COOKIE)?.value;
+  const refreshToken = cookies.get(REFRESH_COOKIE)?.value;
+
+  if (!accessToken) {
     return { user: null, profile: null };
   }
 
-  let db: any = createSupabaseServerClient();
-  try {
-    db = createSupabaseAdminClient();
-  } catch {}
+  const supabase = createSupabaseServerClient(accessToken, refreshToken);
+  const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
 
-  try {
-    // Cek token sesi pada tabel sessions atau langsung ID profil jika berbasis cookie ID
-    let profileRow: any = null;
-
-    const { data: sessionData } = await db
-      .from('user_sessions')
-      .select('user_id, expires_at')
-      .eq('token', sessionToken)
-      .maybeSingle();
-
-    const targetUserId = sessionData?.user_id || sessionToken;
-
-    const { data: prof } = await db
-      .from('profiles')
-      .select('*')
-      .eq('id', targetUserId)
-      .maybeSingle();
-
-    if (!prof) {
-      return { user: null, profile: null };
-    }
-
-    profileRow = prof;
-    const resolvedRoles = enrichRoles(profileRow);
-
-    // Sinkronisasi otomatis ke database bila role sekretaris belum tercatat pada kolom roles
-    const rawDbRoles = Array.isArray(profileRow.roles) ? profileRow.roles : [];
-    if (resolvedRoles.length > rawDbRoles.length) {
-      try {
-        await db.from('profiles').update({ roles: resolvedRoles }).eq('id', profileRow.id);
-      } catch {}
-    }
-
-    const userObj = {
-      id: String(profileRow.id),
-      email: String(profileRow.email || `${profileRow.username || 'user'}@biophoriast.space`),
-    };
-
-    const profileObj: UserProfile = {
-      id: String(profileRow.id),
-      email: userObj.email,
-      username: String(profileRow.username || ''),
-      full_name: String(profileRow.full_name || ''),
-      nim: profileRow.nim ? String(profileRow.nim) : undefined,
-      class_name: profileRow.class_name ? String(profileRow.class_name) : undefined,
-      roles: resolvedRoles,
-      is_active: profileRow.is_active ?? true,
-      failed_attempts: profileRow.failed_attempts ?? 0,
-    };
-
-    return { user: userObj, profile: profileObj };
-  } catch {
+  if (userError || !userData.user) {
     return { user: null, profile: null };
   }
-}
 
-export function hasRole(profile: UserProfile | null | undefined, targetRole: string): boolean {
-  if (!profile) return false;
-  const roles = enrichRoles(profile).map((r) => r.toLowerCase());
-  return roles.includes(targetRole.toLowerCase());
+  const { data: p, error: profileError } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', userData.user.id)
+    .single();
+
+  if (profileError || !p || !p.is_active) {
+    return { user: null, profile: null };
+  }
+
+  const effectiveRoles = resolveEffectiveRoles(p);
+  const rawRoles = Array.isArray(p.roles) ? p.roles : [];
+
+  if (effectiveRoles.length !== rawRoles.length || !rawRoles.some((r: any) => String(r).toLowerCase().includes('sekretaris')) && effectiveRoles.includes('Sekretaris')) {
+    try {
+      const admin = createSupabaseAdminClient();
+      await admin
+        .from('profiles')
+        .update({ roles: effectiveRoles, system_role: p.system_role === 'admin' ? 'admin' : 'bph' })
+        .eq('id', p.id);
+    } catch {}
+  }
+
+  return {
+    user: { id: userData.user.id, email: userData.user.email },
+    profile: {
+      id: p.id,
+      row_no: p.row_no ?? 0,
+      username: p.username,
+      nim: p.nim,
+      email: userData.user.email ?? p.email,
+      full_name: p.full_name,
+      cohort: p.cohort ?? 'Bioteknologi 2026',
+      system_role: effectiveRoles.includes('Sekretaris') && p.system_role === 'student' ? 'bph' : p.system_role,
+      roles: effectiveRoles,
+      bio: p.bio ?? '',
+      pfp_url: p.pfp_url ?? '',
+      banner_url: p.banner_url ?? '',
+      is_active: p.is_active,
+      must_change_credentials: Boolean(p.must_change_credentials),
+      email_verified_at: p.email_verified_at ?? null
+    }
+  };
 }
